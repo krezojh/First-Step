@@ -6,7 +6,7 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  background: #f7f5ed;
+  background: #f3efe4;
   box-shadow: 0 0 60px #2335281c;
   overflow-x: hidden;
   overflow-y: auto;
@@ -31,7 +31,7 @@
 .garden-scene { position: relative; flex: 1; min-height: 240px; overflow: hidden; touch-action: none; user-select: none; background: #172c2b; }
 .stage-label { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 15; padding: 8px 15px; border-radius: 30px; color: #f6f8ed; background: #192f328c; backdrop-filter: blur(10px); font-size: 12px; }
 .garden-message { position: absolute; bottom: 16px; left: 12px; right: 12px; text-align: center; z-index: 15; color: #fff; text-shadow: 0 1px 6px #12231c; font-size: 13px; pointer-events: none; }
-.care-panel { flex: none; padding: 20px 20px calc(18px + env(safe-area-inset-bottom, 0px)); background: #f7f5ed; z-index: 20; }
+.care-panel { flex: none; padding: 20px 20px calc(18px + env(safe-area-inset-bottom, 0px)); background: #f3efe4; z-index: 20; }
 .care-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 16px; }
 .care-heading h2 { font-size: 16px; font-weight: 700; }
 .care-heading > span { font-size: 12px; color: #788070; }
