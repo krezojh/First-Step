@@ -102,8 +102,9 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App() {
+export default function App({ onStageChange }) {
   const [stage, setStage] = useState(0);
+  useEffect(() => { onStageChange?.(stage); }, [stage, onStageChange]);
   const [idleStep, setIdleStep] = useState(0);
 
   // [햇빛]
@@ -240,6 +241,7 @@ export default function App() {
     return () => {
       window.removeEventListener('blur', releaseInput);
       document.removeEventListener('visibilitychange', onVisibility);
+      releaseInput();
     };
   }, [stopCharging, stopPouring]);
 

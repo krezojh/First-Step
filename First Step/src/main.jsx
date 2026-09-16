@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './loading.css'
-import App from './App.jsx'
+import TabApp from './TabApp.jsx'
 import introFlower from './assets/intro-flower.webp'
 import loadingSprout from './assets/loading-sprout.webp'
 
@@ -85,7 +85,7 @@ function RootApp() {
 
   return (
     <div className="app-enter">
-      <App />
+      <TabApp />
     </div>
   )
 }
