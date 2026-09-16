@@ -133,3 +133,6 @@
   .fs-memory-card h2 { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) { .fs-primary:active { transform: none; } }
+
+.fs-time-slider { display: grid; gap: 12px; margin-top: 18px; font-size: 15px; }
+.fs-time-slider input { width: 100%; min-height: 32px; accent-color: #4e765e; }

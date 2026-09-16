@@ -102,7 +102,7 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App({ onStageChange }) {
+export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const [stage, setStage] = useState(0);
   useEffect(() => { onStageChange?.(stage); }, [stage, onStageChange]);
   const [idleStep, setIdleStep] = useState(0);
@@ -146,14 +146,11 @@ export default function App({ onStageChange }) {
   const [isLevelingUp, setIsLevelingUp] = useState(false);
 
   // 환경 및 시간
-  const [currentHour, setCurrentHour] = useState(() => new Date().getHours() + new Date().getMinutes() / 60);
-  const [useRealTime, setUseRealTime] = useState(true);
   const [mousePos, setMousePos] = useState({ x: -400, y: -400 });
   const [wetness, setWetness] = useState(0);
   const flowerRef = useRef(null);
   const sceneRef = useRef(null);
   const [flowerScale, setFlowerScale] = useState(1);
-  const [showSettings, setShowSettings] = useState(false);
   const [chargingResource, setChargingResource] = useState(null);
   const chargePointer = useRef(null);
   const pourPointer = useRef(null);
@@ -808,17 +805,6 @@ export default function App({ onStageChange }) {
     return () => cancelAnimationFrame(animId);
   }, [isSoilActive, triggerLevelUp]);
 
-  useEffect(() => {
-    if (!useRealTime) return;
-    const updateTime = () => {
-      const now = new Date();
-      setCurrentHour(now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600);
-    };
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, [useRealTime]);
-
   // 키보드 리스너
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -1001,19 +987,9 @@ export default function App({ onStageChange }) {
     <main className="app-shell">
       <header className="app-header">
         <div><p className="eyebrow">FIRST STEP</p><h1>내 꽃</h1></div>
-        <button className="settings-toggle" aria-label="정원 설정" aria-expanded={showSettings}
-          aria-controls="garden-settings" onClick={() => setShowSettings((open) => !open)}>☷</button>
+        <button className="settings-toggle" type="button" aria-label="환경 설정"
+          onClick={onOpenSettings}>☷</button>
       </header>
-      {showSettings && (
-        <section id="garden-settings" className="garden-settings" aria-label="정원 설정">
-          <label className="time-toggle"><input type="checkbox" checked={useRealTime}
-            onChange={(e) => setUseRealTime(e.target.checked)} />실제 시간에 맞추기</label>
-          {!useRealTime && <label className="time-slider">정원의 시간 · {Math.floor(currentHour)}시 {Math.floor((currentHour % 1) * 60)}분
-            <input type="range" min="0" max="23.99" step="0.05" value={currentHour}
-              onChange={(e) => setCurrentHour(Number(e.target.value))} /></label>}
-          <p>재료를 길게 누르면 채워져요. 가득 찬 재료를 누르면 꽃에 사용할 수 있어요.</p>
-        </section>
-      )}
       <section ref={sceneRef} className="garden-scene" aria-label="꽃을 돌보는 정원"
         onPointerDown={(e) => {
           if (!isWaterActive || !e.isPrimary || e.button !== 0) return;

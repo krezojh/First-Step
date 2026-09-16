@@ -113,8 +113,7 @@ function Journal({ startedAt, days, stage }) {
   </div></>;
 }
 
-function Profile({ days, stage, largeText, setLargeText, onGarden }) {
-  const [panel, setPanel] = useState(null);
+function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour }) {
   const items = [['flower', 'leaf', '내 꽃 정보'], ['notifications', 'bell', '알림 설정'], ['accessibility', 'accessibility', '접근성 설정'], ['environment', 'settings', '환경 설정'], ['about', 'info', '앱 정보']];
   const title = items.find(([id]) => id === panel)?.[2];
   const openGarden = () => { setPanel(null); onGarden(); };
@@ -128,13 +127,34 @@ function Profile({ days, stage, largeText, setLargeText, onGarden }) {
     {panel === 'flower' && <><Art kind={`stage-${stage}`} className="fs-detail-art" /><p>지금 나의 꽃은 <strong>{STAGES[stage]}</strong> 단계예요.</p><p>물, 공기, 흙, 햇빛과 함께 천천히 자라나요.</p><button type="button" className="fs-primary" onClick={openGarden}>내 꽃 만나러 가기</button></>}
     {panel === 'notifications' && <><p>알림 기능을 준비하고 있어요.</p><p className="fs-detail-note">지금은 앱에서 알림을 보내지 않아요. 내가 편한 시간에 찾아와 주세요.</p></>}
     {panel === 'accessibility' && <><label className="fs-setting-toggle"><span>큰 글씨로 보기</span><input type="checkbox" checked={largeText} onChange={e => setLargeText(e.target.checked)} /></label><p className="fs-detail-note">미션, 기록, 나 화면의 글씨 크기를 키워요.</p></>}
-    {panel === 'environment' && <><p>꽃 화면 오른쪽 위의 정원 설정에서 실제 시간 연동과 정원의 시간을 바꿀 수 있어요.</p><button type="button" className="fs-primary" onClick={openGarden}>정원으로 이동하기</button></>}
+    {panel === 'environment' && <>
+      <label className="fs-setting-toggle"><span>실제 시간에 맞추기</span><input type="checkbox" checked={useRealTime} onChange={e => setUseRealTime(e.target.checked)} /></label>
+      <p className="fs-detail-note">{useRealTime ? '지금 시간에 맞춰 정원의 빛과 하늘이 변해요.' : '원하는 시간의 정원을 만나보세요.'}</p>
+      {!useRealTime && <label className="fs-time-slider">정원의 시간 · {Math.floor(currentHour)}시 {Math.floor((currentHour % 1) * 60)}분
+        <input type="range" aria-label="정원의 시간" aria-valuetext={`${Math.floor(currentHour)}시 ${Math.floor((currentHour % 1) * 60)}분`} min="0" max="23.99" step="0.05" value={currentHour} onChange={e => setCurrentHour(Number(e.target.value))} />
+      </label>}
+    </>}
     {panel === 'about' && <><p><strong>First Step · 0.1</strong></p><p>작은 한 걸음에서 당신의 꽃이 자라기 시작해요.</p><p className="fs-detail-note">현재는 프로토타입이에요. 미션 사진 인증과 보상 지급은 준비 중이며, 함께한 날짜와 글씨 크기 설정은 이 기기에 저장돼요.</p></>}
   </Dialog>}</>;
 }
 
 export default function TabApp() {
   const [tab, setTab] = useState('flower');
+  const [profilePanel, setProfilePanel] = useState(null);
+  const [useRealTime, setUseRealTime] = useState(true);
+  const [currentHour, setCurrentHour] = useState(() => new Date().getHours() + new Date().getMinutes() / 60);
+  const navigate = nextTab => { setProfilePanel(null); setTab(nextTab); };
+  const openEnvironment = () => { setProfilePanel('environment'); setTab('me'); };
+  useEffect(() => {
+    if (!useRealTime) return;
+    const updateTime = () => {
+      const now = new Date();
+      setCurrentHour(now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600);
+    };
+    updateTime();
+    const interval = setInterval(updateTime, 1000);
+    return () => clearInterval(interval);
+  }, [useRealTime]);
   const [gardenStage, setGardenStage] = useState(0);
   const [startedAt] = useSaved('first-step:started-at', new Date().toISOString(), value => typeof value === 'string' && Number.isFinite(Date.parse(value)));
   const [largeText, setLargeText] = useSaved('first-step:large-text', false, value => typeof value === 'boolean');
@@ -148,13 +168,13 @@ export default function TabApp() {
   const stage = GARDEN_STAGES[gardenStage] ?? 1;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     <div className="fs-content" ref={pageRef}>
-      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App onStageChange={setGardenStage} /></div></Activity>
+      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} /></div></Activity>
       {tab !== 'flower' && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'missions' && <Missions />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} />}
-        {tab === 'me' && <Profile days={days} stage={stage} largeText={largeText} setLargeText={setLargeText} onGarden={() => setTab('flower')} />}
+        {tab === 'me' && <Profile days={days} stage={stage} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} />}
       </main>}
     </div>
-    <nav className="fs-bottom-nav" aria-label="하단 메뉴">{TABS.map(([id, label]) => <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}><Icon name={id} /><span>{label}</span></button>)}</nav>
+    <nav className="fs-bottom-nav" aria-label="하단 메뉴">{TABS.map(([id, label]) => <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon name={id} /><span>{label}</span></button>)}</nav>
   </div>;
 }
