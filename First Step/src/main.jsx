@@ -2,7 +2,7 @@ import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
-import hero from './assets/hero.png'
+import introFlower from './assets/intro-flower.webp'
 
 function IntroScreen({ onStart }) {
   return (
@@ -15,7 +15,7 @@ function IntroScreen({ onStart }) {
 
         <div className="intro-illustration">
           <div className="intro-sun-glow" />
-          <img src={hero} alt="" />
+          <img src={introFlower} alt="" />
         </div>
       </section>
 
