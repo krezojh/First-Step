@@ -1,8 +1,9 @@
-import { StrictMode, useState } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import introFlower from './assets/intro-flower.webp'
+import loadingSprout from './assets/loading-sprout.webp'
 
 function IntroScreen({ onStart }) {
   return (
@@ -37,11 +38,48 @@ function IntroScreen({ onStart }) {
   )
 }
 
-function RootApp() {
-  const [started, setStarted] = useState(false)
+function LoadingScreen() {
+  return (
+    <main className="loading-shell" aria-label="First Step 로딩 화면" aria-live="polite">
+      <div className="loading-logo" aria-hidden="true">
+        <span>First Step</span>
+        <span className="loading-leaf">🍃</span>
+      </div>
 
-  if (!started) {
-    return <IntroScreen onStart={() => setStarted(true)} />
+      <div className="loading-center">
+        <img className="loading-sprout" src={loadingSprout} alt="흙에서 자라는 작은 새싹" />
+        <div className="loading-dots" role="status" aria-label="불러오는 중">
+          <span className="loading-dot" />
+          <span className="loading-dot" />
+          <span className="loading-dot" />
+        </div>
+        <p className="loading-message">당신의 꽃을 만나러 가는 중이에요.</p>
+      </div>
+
+      <p className="loading-note">천천히 자라도 괜찮아 <span aria-hidden="true">🍃</span></p>
+    </main>
+  )
+}
+
+function RootApp() {
+  const [screen, setScreen] = useState('intro')
+
+  useEffect(() => {
+    if (screen !== 'loading') return undefined
+
+    const timer = window.setTimeout(() => {
+      setScreen('main')
+    }, 3000)
+
+    return () => window.clearTimeout(timer)
+  }, [screen])
+
+  if (screen === 'intro') {
+    return <IntroScreen onStart={() => setScreen('loading')} />
+  }
+
+  if (screen === 'loading') {
+    return <LoadingScreen />
   }
 
   return (
