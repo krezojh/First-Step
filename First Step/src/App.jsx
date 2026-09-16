@@ -984,12 +984,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   }, [waterExp, waterWaveStrength, waterTime]);
 
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <div><p className="eyebrow">FIRST STEP</p><h1>내 꽃</h1></div>
-        <button className="settings-toggle" type="button" aria-label="환경 설정"
-          onClick={onOpenSettings}>☷</button>
-      </header>
+    <main className="app-shell" aria-label="내 꽃">
       <section ref={sceneRef} className="garden-scene" aria-label="꽃을 돌보는 정원"
         onPointerDown={(e) => {
           if (!isWaterActive || !e.isPrimary || e.button !== 0) return;
@@ -1006,6 +1001,14 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
         onLostPointerCapture={(e) => { if (pourPointer.current === e.pointerId) stopPouring(); }}
         onContextMenu={(e) => e.preventDefault()}
       >
+        <button className="settings-toggle" type="button" aria-label="환경 설정"
+          onPointerDown={(e) => e.stopPropagation()} onClick={onOpenSettings}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m9.5 3-.6 2.2-1.8 1.1-2.2-.6-2.4 4.1L4.1 11v2L2.5 14.2l2.4 4.1 2.2-.6 1.8 1.1.6 2.2h5l.6-2.2 1.8-1.1 2.2.6 2.4-4.1-1.6-1.2v-2l1.6-1.2-2.4-4.1-2.2.6-1.8-1.1L14.5 3Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
         <div className="stage-label">{STAGE_NAMES[stage]}</div>
       <style>{`
         @keyframes breathingGlow {
