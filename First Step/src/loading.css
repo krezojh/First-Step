@@ -1,0 +1,132 @@
+.loading-shell {
+  width: min(100%, 440px);
+  height: 100svh;
+  height: 100dvh;
+  min-height: 560px;
+  margin: 0 auto;
+  padding: max(54px, env(safe-area-inset-top, 0px)) 28px calc(36px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  background: #f7f4ec;
+  box-shadow: 0 0 60px #2335281c;
+  overflow: hidden;
+}
+
+.loading-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: #4f7c65;
+  font-size: clamp(30px, 8vw, 40px);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -1.7px;
+}
+
+.loading-leaf {
+  display: inline-block;
+  font-size: 0.72em;
+  transform: rotate(-14deg) translateY(2px);
+}
+
+.loading-center {
+  align-self: center;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateY(-2vh);
+}
+
+.loading-sprout {
+  width: min(54%, 220px);
+  height: auto;
+  object-fit: contain;
+  filter: saturate(0.98) contrast(0.98) brightness(1.03);
+}
+
+.loading-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 44px;
+  min-height: 22px;
+}
+
+.loading-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #4f7c65;
+  opacity: 0.34;
+  animation: loadingDotPulse 1.2s ease-in-out infinite;
+}
+
+.loading-dot:nth-child(2) { animation-delay: 0.18s; }
+.loading-dot:nth-child(3) { animation-delay: 0.36s; }
+
+.loading-message {
+  margin-top: 30px;
+  color: #34484a;
+  font-size: clamp(18px, 5vw, 21px);
+  line-height: 1.5;
+  letter-spacing: -0.7px;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.loading-note {
+  align-self: end;
+  margin-bottom: 4px;
+  color: #4f765f;
+  font-size: clamp(17px, 4.7vw, 20px);
+  line-height: 1.4;
+  letter-spacing: 0.4px;
+  text-align: center;
+  transform: rotate(-3deg);
+}
+
+.loading-note span {
+  display: inline-block;
+  margin-left: 5px;
+  transform: rotate(8deg);
+}
+
+@keyframes loadingDotPulse {
+  0%, 60%, 100% {
+    opacity: 0.28;
+    transform: scale(0.86);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@media (max-height: 760px) {
+  .loading-shell {
+    padding-top: max(30px, env(safe-area-inset-top, 0px));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+  .loading-logo { font-size: 30px; }
+  .loading-sprout { width: min(42%, 165px); }
+  .loading-dots { margin-top: 26px; gap: 14px; }
+  .loading-dot { width: 12px; height: 12px; }
+  .loading-message { margin-top: 20px; font-size: 17px; }
+  .loading-note { font-size: 16px; }
+}
+
+@media (max-width: 360px) {
+  .loading-shell { padding-left: 22px; padding-right: 22px; }
+  .loading-message { font-size: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-dot { animation: none; }
+  .loading-dot:nth-child(1) { opacity: 1; }
+  .loading-dot:nth-child(2) { opacity: 0.65; }
+  .loading-dot:nth-child(3) { opacity: 0.35; }
+}
