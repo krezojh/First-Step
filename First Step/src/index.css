@@ -93,19 +93,19 @@ h1, h2, p { margin: 0; }
 
 .intro-copy h1 {
   color: #18232d;
-  font-size: clamp(27px, 7vw, 36px);
+  font-size: clamp(23px, 6vw, 27px);
   line-height: 1.42;
-  letter-spacing: -1.6px;
+  letter-spacing: -1.3px;
   font-weight: 800;
   word-break: keep-all;
 }
 
 .intro-copy p {
-  margin-top: 18px;
+  margin-top: 16px;
   color: #5f6467;
-  font-size: clamp(16px, 4.6vw, 21px);
+  font-size: clamp(14px, 4vw, 17px);
   line-height: 1.55;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.4px;
 }
 
 .intro-actions {
@@ -121,9 +121,9 @@ h1, h2, p { margin: 0; }
   border-radius: 24px;
   background: linear-gradient(135deg, #5a8c70 0%, #4f7f65 100%);
   color: #fffdf7;
-  font-size: 25px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.8px;
+  letter-spacing: -0.7px;
   box-shadow: 0 12px 24px rgba(68, 105, 84, 0.16);
   transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
 }
@@ -138,8 +138,8 @@ h1, h2, p { margin: 0; }
   margin-top: 24px;
   text-align: center;
   color: #878b89;
-  font-size: 15px;
-  letter-spacing: -0.3px;
+  font-size: 13px;
+  letter-spacing: -0.2px;
 }
 
 .app-enter { animation: appEnter 260ms ease-out both; }
@@ -153,17 +153,17 @@ h1, h2, p { margin: 0; }
   .intro-logo { font-size: 30px; }
   .intro-illustration { width: min(100%, 270px); margin-top: 16px; }
   .intro-copy { margin-top: 0; }
-  .intro-copy h1 { font-size: 26px; }
-  .intro-copy p { margin-top: 10px; font-size: 16px; }
+  .intro-copy h1 { font-size: 22px; }
+  .intro-copy p { margin-top: 10px; font-size: 14px; }
   .intro-actions { padding-top: 24px; }
-  .intro-start-button { min-height: 56px; font-size: 22px; border-radius: 20px; }
-  .intro-helper { margin-top: 16px; font-size: 14px; }
+  .intro-start-button { min-height: 56px; font-size: 20px; border-radius: 20px; }
+  .intro-helper { margin-top: 16px; font-size: 13px; }
 }
 
 @media (max-width: 360px) {
   .intro-shell { padding-left: 22px; padding-right: 22px; }
-  .intro-copy h1 { font-size: 25px; }
-  .intro-copy p { font-size: 16px; }
+  .intro-copy h1 { font-size: 22px; }
+  .intro-copy p { font-size: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
