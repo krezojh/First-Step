@@ -1034,53 +1034,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, #2E7FD9 0%, #68B4F2 50%, #C4E4F9 100%)', opacity: weights.day, pointerEvents: 'none', zIndex: 1 }} />
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, #18233C 0%, #85374E 40%, #E36936 80%, #F4A261 100%)', opacity: weights.sunset, pointerEvents: 'none', zIndex: 1 }} />
 
-      {/* 별빛 */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          opacity: starsOpacity,
-          backgroundImage:
-            'radial-gradient(1.5px 1.5px at 30px 40px, #ffffff, rgba(0,0,0,0)), radial-gradient(1px 1px at 180px 90px, #ffffff, rgba(0,0,0,0)), radial-gradient(2px 2px at 320px 140px, #ffffff, rgba(0,0,0,0))',
-          backgroundSize: '400px 400px',
-          pointerEvents: 'none',
-          zIndex: 2,
-        }}
-      />
-
-      {/* 태양 & 달 */}
-      <div
-        style={{
-          position: 'absolute',
-          left: sunX,
-          top: sunY,
-          opacity: sunOpacity,
-          width: '72px',
-          height: '72px',
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, #FFF9E6 25%, #FFA834 75%, rgba(255, 168, 52, 0) 100%)',
-          boxShadow: '0 0 50px rgba(255, 180, 50, 0.9)',
-          pointerEvents: 'none',
-          zIndex: 2,
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          left: moonX,
-          top: moonY,
-          opacity: moonOpacity,
-          width: '52px',
-          height: '52px',
-          borderRadius: '50%',
-          boxShadow: '9px 9px 0 0 #F4F6F0',
-          transform: 'rotate(-25deg)',
-          filter: 'drop-shadow(0 0 16px rgba(244, 246, 240, 0.75))',
-          pointerEvents: 'none',
-          zIndex: 2,
-        }}
-      />
-
       {/* 정원 배경 */}
       <div
         style={{
