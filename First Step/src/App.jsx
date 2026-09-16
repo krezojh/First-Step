@@ -48,16 +48,17 @@ const PARTICLES_PER_HOLE = 30;
 const DURATION = 0.88;
 const STEPS = 14;
 
+// 물방울 파티클 크기 및 궤적 오프셋을 정확히 130% 스케일업
 const WATER_PARTICLES = Array.from({ length: HOLE_COUNT * PARTICLES_PER_HOLE }, (_, index) => {
   const holeIndex = index % HOLE_COUNT;
   const stepIndex = Math.floor(index / HOLE_COUNT);
   const norm = (holeIndex / (HOLE_COUNT - 1)) * 2 - 1;
 
-  const holeX = norm * 2.5 + getRandom(-1.2, 1.2);
-  const holeY = norm * 13 + getRandom(-1.5, 1.5);
-  const vx = 175 + Math.abs(norm) * 12 + getRandom(-12, 12);
-  const vy = 15 + norm * 18 + getRandom(-6, 6);
-  const gravity = 580 + getRandom(-25, 25);
+  const holeX = norm * 1.625 + getRandom(-0.78, 0.78);
+  const holeY = norm * 8.45 + getRandom(-0.975, 0.975);
+  const vx = (175 + Math.abs(norm) * 12 + getRandom(-12, 12)) * 0.65;
+  const vy = (15 + norm * 18 + getRandom(-6, 6)) * 0.65;
+  const gravity = (580 + getRandom(-25, 25)) * 0.65;
 
   const xFrames = [];
   const yFrames = [];
@@ -77,7 +78,7 @@ const WATER_PARTICLES = Array.from({ length: HOLE_COUNT * PARTICLES_PER_HOLE }, 
     yFrames,
     delay,
     duration: DURATION,
-    size: getRandom(2.6, 4.0),
+    size: getRandom(1.69, 2.6), // 130% 확대 스케일 적용
   };
 });
 
@@ -156,6 +157,15 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const pourPointer = useRef(null);
   const suppressBadgeClick = useRef(false);
 
+  // 글로벌 마우스 좌표 추적 (물뿌리개 위치용)
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      setMousePos({ x: e.clientX, y: e.clientY });
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
+
   const stopCharging = useCallback(() => {
     isChargingSunRef.current = false;
     isChargingWaterRef.current = false;
@@ -209,19 +219,13 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     onBlur: stopCharging,
   });
 
-  const updatePourPosition = (e) => {
-    const rect = sceneRef.current.getBoundingClientRect();
-    setMousePos({
-      x: Math.max(0, Math.min(rect.width, e.clientX - rect.left)),
-      y: Math.max(0, Math.min(rect.height, e.clientY - rect.top)),
-    });
-  };
   const stopPouring = useCallback(() => {
     setIsMouseDown(false);
     pourPointer.current = null;
   }, []);
 
   useEffect(() => {
+    if (!sceneRef.current) return;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       setFlowerScale(Math.min(1, (width - 32) / 300, (height - 40) / 420));
@@ -485,7 +489,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     };
 
     animId = requestAnimationFrame(animateSun);
-    return () => cancelAnimationFrame(animId);
+    return () => cancelAnimationFrame(animateSun);
   }, [isSunActive]);
 
   // 바람 뱃지 캔버스
@@ -642,7 +646,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     };
 
     animId = requestAnimationFrame(animateBalloon);
-    return () => cancelAnimationFrame(animId);
+    return () => cancelAnimationFrame(animateBalloon);
   }, [isWindActive]);
 
   // 흙 뱃지 캔버스
@@ -802,7 +806,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     };
 
     animId = requestAnimationFrame(animateSoil);
-    return () => cancelAnimationFrame(animId);
+    return () => cancelAnimationFrame(animateSoil);
   }, [isSoilActive, triggerLevelUp]);
 
   // 키보드 리스너
@@ -886,15 +890,14 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const moonX = `${moonProgress * 70 + 15}%`;
   const moonY = `${Math.sin(moonProgress * Math.PI) * -35 + 52}%`;
 
-  // 물주기 판정
+  // 물주기 판정 (130% 스케일에 맞춘 히트박스 보정)
   useEffect(() => {
     const interval = setInterval(() => {
       let isHit = false;
       if (flowerRef.current && isEmittingWater && isWaterActive) {
         const rect = flowerRef.current.getBoundingClientRect();
-        const sceneRect = sceneRef.current.getBoundingClientRect();
-        const waterHitX = sceneRect.left + mousePos.x;
-        const waterHitY = sceneRect.top + mousePos.y;
+        const waterHitX = mousePos.x - 234;
+        const waterHitY = mousePos.y + 39;
         if (
           waterHitX >= rect.left - 80 &&
           waterHitX <= rect.right + 80 &&
@@ -984,21 +987,12 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   }, [waterExp, waterWaveStrength, waterTime]);
 
   return (
-    <main className="app-shell" aria-label="내 꽃">
+    <main className="app-shell" aria-label="내 꽃"
+      onMouseDown={() => setIsMouseDown(true)}
+      onMouseUp={() => setIsMouseDown(false)}
+      style={{ cursor: isWaterActive ? 'none' : 'default' }}
+    >
       <section ref={sceneRef} className="garden-scene" aria-label="꽃을 돌보는 정원"
-        onPointerDown={(e) => {
-          if (!isWaterActive || !e.isPrimary || e.button !== 0) return;
-          pourPointer.current = e.pointerId;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          updatePourPosition(e);
-          setIsMouseDown(true);
-        }}
-        onPointerMove={(e) => {
-          if (pourPointer.current === e.pointerId) updatePourPosition(e);
-        }}
-        onPointerUp={(e) => { if (pourPointer.current === e.pointerId) stopPouring(); }}
-        onPointerCancel={(e) => { if (pourPointer.current === e.pointerId) stopPouring(); }}
-        onLostPointerCapture={(e) => { if (pourPointer.current === e.pointerId) stopPouring(); }}
         onContextMenu={(e) => e.preventDefault()}
       >
         <button className="settings-toggle" type="button" aria-label="환경 설정"
@@ -1505,22 +1499,124 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(90, 20, 60, 0.5) 0%, rgba(240, 80, 20, 0.55) 50%, rgba(255, 140, 30, 0.4) 100%)', mixBlendMode: 'color', opacity: weights.sunset, pointerEvents: 'none', zIndex: 6 }} />
       <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse at 50% 60%, rgba(255, 120, 20, 0.45) 0%, rgba(180, 40, 60, 0.25) 60%, rgba(0, 0, 0, 0) 100%)', mixBlendMode: 'soft-light', opacity: weights.sunset, pointerEvents: 'none', zIndex: 6 }} />
 
-      {/* 물줄기가 닿는 지점과 터치 판정에 같은 정원 좌표를 사용한다. */}
+      {/* 130% 크기로 정밀 확대된 물뿌리개와 상대위치가 유지된 파티클 분사구 */}
       <AnimatePresence>
-        {isPouring && (
-          <motion.div className="watering-cursor" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }} style={{ left: mousePos.x, top: mousePos.y }}>
-            <img src={`${BASE_URL}waterr.png`} alt="" draggable="false" />
-            <div className="water-stream">
-              {WATER_PARTICLES.slice(0, 24).map((drop) => (
-                <motion.i key={drop.id} initial={{ opacity: 0 }}
-                  animate={{ x: [45 + drop.holeX, drop.holeX], y: [-65, 0], opacity: [0, 1, 0] }}
-                  transition={{ duration: 0.55, delay: (drop.id / 24) * 0.55, repeat: Infinity, ease: 'easeIn' }} />
-              ))}
-            </div>
+        {isWaterActive && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.7 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              x: mousePos.x - 169, // 130% 확대에 맞춘 마우스 피벗 오프셋
+              y: mousePos.y - 117,
+            }}
+            exit={{ opacity: 0, scale: 0.7 }}
+            transition={{
+              type: 'spring',
+              damping: 30,
+              stiffness: 320,
+              mass: 0.5,
+            }}
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              width: '169px', // 130px 대비 130% 확대 (169px)
+              pointerEvents: 'none',
+              zIndex: 99,
+            }}
+          >
+            <motion.div
+              animate={{
+                rotate: isPouring ? -42 : 0,
+                x: isPouring ? -16.25 : 0, // 기울임 변위 130% 정밀 적용
+                y: isPouring ? 13 : 0,
+              }}
+              transition={{
+                type: 'spring',
+                stiffness: 260,
+                damping: 18,
+              }}
+              style={{
+                position: 'relative',
+                width: '100%',
+                transformOrigin: '70% 60%',
+              }}
+            >
+              <img
+                src={`${BASE_URL}waterr.png`}
+                alt="Watering Can"
+                style={{
+                  width: '100%',
+                  height: 'auto',
+                  display: 'block',
+                  filter: 'drop-shadow(0 10px 18px rgba(0,0,0,0.3))',
+                }}
+              />
+
+              <AnimatePresence>
+                {isEmittingWater && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: '27.5%',
+                      left: '15.5%',
+                      width: 0,
+                      height: 0,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        transform: 'rotate(42deg)',
+                        transformOrigin: '0 0',
+                      }}
+                    >
+                      {WATER_PARTICLES.map((p) => (
+                        <motion.div
+                          key={p.id}
+                          initial={{
+                            x: p.holeX,
+                            y: p.holeY,
+                            scale: 0.1,
+                            opacity: 0,
+                          }}
+                          animate={{
+                            x: p.xFrames,
+                            y: p.yFrames,
+                            scale: [0.2, 1.05, 0.9, 0.5],
+                            opacity: [0, 0.95, 0.95, 0],
+                          }}
+                          transition={{
+                            duration: p.duration,
+                            delay: p.delay,
+                            repeat: Infinity,
+                            ease: 'linear',
+                            times: [0, 0.08, 0.85, 1],
+                          }}
+                          style={{
+                            position: 'absolute',
+                            width: `${p.size}px`,
+                            height: `${p.size}px`,
+                            borderRadius: '50%',
+                            background:
+                              'radial-gradient(circle, #ffffff 40%, rgba(165, 225, 255, 0.95) 75%, rgba(90, 180, 255, 0.8) 100%)',
+                            boxShadow: '0 0 3px rgba(180, 230, 255, 0.85)',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </AnimatePresence>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
+
       <p className="garden-message" role="status">
         {isWaterActive ? '꽃 위를 누르거나 쓸어 물을 주세요' : isSoilActive ? '흙의 영양을 받아들이고 있어요' : isWindActive ? '꽃 사이로 바람이 지나가요' : isSunActive ? '따뜻한 빛을 받고 있어요' : '작은 돌봄으로, 조금씩 자라요'}
       </p>
