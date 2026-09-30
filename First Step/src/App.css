@@ -43,6 +43,13 @@
 .care-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 16px; }
 .care-heading h2 { font-size: 16px; font-weight: 700; }
 .care-heading > span { font-size: 12px; color: #788070; }
+.care-heading > .growth-progress { margin-right: auto; padding: 2px 9px; border-radius: 999px; background: #e7eedc; color: #50614a; font-weight: 600; font-variant-numeric: tabular-nums; }
+.resource-cell { position: relative; }
+.resource-cell[data-given="true"] .resource-badge { opacity: 0.6; cursor: default !important; }
+.resource-cell[data-given="true"] .resource-amount { color: #50614a; font-weight: 600; }
+.given-stamp { position: absolute; top: -4px; right: calc(50% - 46px); z-index: 5; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #fbf6ea; border: 2.5px solid var(--accent); box-shadow: 0 2px 6px #15272b26; filter: url(#crayon-texture); pointer-events: none; }
+.given-stamp svg { width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-height: 680px) { .given-stamp { right: calc(50% - 36px); width: 24px; height: 24px; } }
 .resource-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .resource-cell { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
 .resource-badge { width: 100% !important; max-width: 84px; height: auto !important; aspect-ratio: 1; touch-action: none; -webkit-touch-callout: none; box-shadow: 0 5px 13px #15272b25 !important; }
@@ -52,6 +59,25 @@
 .resource-name { font-size: 14px; font-weight: 600; margin-top: 4px; }
 .resource-amount { font-size: 12px; color: #788070; font-variant-numeric: tabular-nums; }
 .care-note { text-align: center; font-size: 12px; color: #8d927f; margin-top: 18px; }
+.mission-panel { overflow: hidden; }
+.mission-card { position: relative; margin-top: 12px; padding: 8px 12px 10px; background: #fbf6ea; border: 2px solid var(--line, #a8c8e8); border-radius: 18px; box-shadow: 0 4px 12px #15272b14; }
+.mission-card::before { content: ''; position: absolute; top: -9px; left: calc(var(--arrow-left, 12.5%) - 9px); width: 14px; height: 14px; background: #fbf6ea; border-left: 2px solid var(--line, #a8c8e8); border-top: 2px solid var(--line, #a8c8e8); transform: rotate(45deg); }
+.mission-head { display: flex; align-items: center; gap: 8px; }
+.mission-head h3 { font-size: 15px; font-weight: 700; color: var(--accent, #2f6fb8); }
+.mission-progress { font-size: 12px; color: #788070; font-variant-numeric: tabular-nums; }
+.mission-close { margin-left: auto; width: 32px; height: 32px; border: none; border-radius: 50%; background: transparent; color: #788070; font-size: 20px; line-height: 1; cursor: pointer; }
+.mission-close:hover { background: #ece5d3; }
+.mission-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.mission-item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 2px 6px; border-radius: 12px; cursor: pointer; user-select: none; }
+.mission-item:hover { background: #f1eadb; }
+.mission-item input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.mission-item:has(input:focus-visible) { outline: 2px solid var(--accent, #2f6fb8); outline-offset: 1px; }
+.mission-check { flex: none; width: 28px; height: 28px; filter: url(#crayon-texture); }
+.mission-label { font-size: 14px; font-weight: 600; color: #2c3a2a; transition: color 0.2s; }
+.mission-item[data-done="true"] .mission-label { color: #8d927f; text-decoration: line-through; text-decoration-color: var(--line, #a8c8e8); text-decoration-thickness: 2px; }
+.mission-reward { margin-left: auto; font-size: 12px; color: var(--accent, #2f6fb8); font-weight: 600; white-space: nowrap; }
+.mission-item[data-done="true"] .mission-reward { opacity: 0.45; }
+.mission-hint { margin-top: 4px; font-size: 12px; color: #788070; text-align: center; }
 .watering-cursor { position: absolute; width: 0; height: 0; z-index: 12; pointer-events: none; }
 .watering-cursor img { position: absolute; left: 18px; top: -98px; width: 100px; transform: rotate(-32deg); filter: drop-shadow(0 4px 6px #0004); }
 .water-stream i { position: absolute; width: 3px; height: 5px; border-radius: 50%; background: #e0faff; box-shadow: 0 0 3px #a5e1ff; }

@@ -9,6 +9,74 @@ const BASE_URL =
 
 const getRandom = (min, max) => Math.random() * (max - min) + min;
 
+// 뱃지용 크레파스 팔레트 (꽃 그림의 손칠 톤에 맞춤)
+const CRAYON_PAPER = '#fbf6ea';
+const CRAYON_IDLE = '#a39c8c';
+
+// 크레파스 빗금: 칠한 면 위에 비스듬한 결을 얹어 손으로 칠한 느낌을 낸다
+const hatchCrayon = (ctx, shape, color, gap = 5, lineWidth = 1.3) => {
+  ctx.save();
+  ctx.clip(shape);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let k = -104; k < 104; k += gap) {
+    ctx.moveTo(k, 104);
+    ctx.lineTo(k + 104, 0);
+  }
+  ctx.stroke();
+  ctx.restore();
+};
+
+// 크레파스 필터: 종이 결 사이로 흰 틈이 비치고, 윤곽이 손으로 그은 듯 살짝 흔들린다
+const CrayonFilterDefs = () => (
+  <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
+    <filter id="crayon-texture" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9 0.28" numOctaves="2" seed="7" result="grain" />
+      <feColorMatrix in="grain" type="matrix"
+        values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3 0 0 0 2.55" result="grainMask" />
+      <feComposite in="SourceGraphic" in2="grainMask" operator="in" result="grained" />
+      <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="3" result="warp" />
+      <feDisplacementMap in="grained" in2="warp" scale="2.6" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>
+);
+
+// 뱃지 테두리: 크레파스로 두 번 겹쳐 그은 원
+const CrayonRing = ({ color, strong }) => (
+  <svg viewBox="0 0 104 104" aria-hidden="true"
+    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 3, filter: 'url(#crayon-texture)' }}>
+    <circle cx="52" cy="52" r="49" fill="none" stroke={color} strokeWidth={strong ? 5 : 3.5} />
+    <circle cx="52.8" cy="51.4" r="48.2" fill="none" stroke={color} strokeWidth={1.6} strokeOpacity="0.55" />
+  </svg>
+);
+
+const crayonBadgeStyle = {
+  position: 'relative',
+  width: '104px',
+  height: '104px',
+  borderRadius: '50%',
+  border: 'none',
+  background: CRAYON_PAPER,
+  cursor: 'pointer',
+  padding: 0,
+  overflow: 'hidden',
+  display: 'flex',
+  justifyContent: 'center',
+  alignItems: 'center',
+};
+
+const crayonLayerStyle = {
+  position: 'absolute',
+  inset: 0,
+  width: '100%',
+  height: '100%',
+  zIndex: 1,
+  pointerEvents: 'none',
+  filter: 'url(#crayon-texture)',
+};
+
 // =======================================================================
 // 1. 파티클 정의
 // =======================================================================
@@ -90,7 +158,83 @@ const TRICKLE_DROPS = [
   { id: 'td-4', startX: 155, startY: 130, endY: 340, delay: 1.3, duration: 1.9 },
 ];
 
-const STAGE_NAMES = ['🌱 새싹 단계', '🌿 봉오리 단계', '🌸 만개한 꽃 단계'];
+// 원소 뱃지 미션: 하나 완수할 때마다 뱃지가 (1 / 미션 수)만큼 차오른다
+// column: 뱃지 그리드에서의 칸 위치 (말풍선 꼬리 위치)
+const RESOURCE_MISSIONS = {
+  water: {
+    name: '물', column: 0, accent: '#2f6fb8', soft: '#cfe4f7', line: '#a8c8e8',
+    items: [
+      { id: 'drink', label: '물 마시기' },
+      { id: 'brush', label: '양치하기' },
+      { id: 'rain', label: '비 오는 날' },
+    ],
+  },
+  sun: {
+    name: '햇빛', column: 1, accent: '#d9791f', soft: '#fde6b0', line: '#f0c98a',
+    items: [
+      { id: 'curtain', label: '커튼 열기' },
+      { id: 'lamp', label: '전등 켜기' },
+      { id: 'temperature', label: '오늘 기온 확인' },
+    ],
+  },
+  air: {
+    name: '공기', column: 2, accent: '#3f8f5a', soft: '#d6efd6', line: '#a9d4ae',
+    items: [
+      { id: 'breathe', label: '심호흡 3번' },
+      { id: 'meditate', label: '1분 명상' },
+      { id: 'song', label: '노래 듣기' },
+    ],
+  },
+  soil: {
+    name: '흙', column: 3, accent: '#7a4d2c', soft: '#ecd9c3', line: '#d2b595',
+    items: [
+      { id: 'bed', label: '이불 개기' },
+      { id: 'copy', label: '문구 따라쓰기' },
+      { id: 'puzzle', label: '퍼즐 맞추기' },
+    ],
+  },
+};
+// 받침 유무에 맞춰 조사를 붙인다 (물이/공기가, 햇빛을/공기를)
+const withJosa = (word, withBatchim, withoutBatchim) => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return word + (code >= 0 && code <= 11171 && code % 28 !== 0 ? withBatchim : withoutBatchim);
+};
+
+const RESOURCE_KINDS = Object.keys(RESOURCE_MISSIONS);
+const EMPTY_MISSIONS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, []]));
+const EMPTY_FLAGS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, false]));
+
+const STAGE_NAMES = ['🫘 씨앗 단계', '🌱 새싹 단계', '🌿 성장 단계', '🌷 꽃봉오리 단계', '🌸 개화 단계'];
+const LAST_STAGE = STAGE_NAMES.length - 1;
+
+// 꽃 성장 그림 1~19번 (public/{n}.png)
+// 원본 이미지에서 잰 밑동 중심(baseX)·바닥(baseY)·맨 위(top) 픽셀로
+// 모든 그림의 밑동을 같은 바닥점(PLANT_GROUND)에 맞추고, height(px)만큼 보이게 키운다
+const PLANT_GROUND = 60;
+const PLANT_FRAMES = {
+  1: { size: [1086, 1448], baseX: 571, baseY: 1411, top: 60, height: 90 },
+  2: { size: [1024, 1536], baseX: 541, baseY: 1473, top: 106, height: 115 },
+  3: { size: [1024, 1536], baseX: 580, baseY: 1487, top: 90, height: 140 },
+  4: { size: [1024, 1536], baseX: 594, baseY: 1483, top: 80, height: 154 },
+  5: { size: [1024, 1536], baseX: 546, baseY: 1516, top: 20, height: 168 },
+  6: { size: [1024, 1536], baseX: 590, baseY: 1512, top: 23, height: 182 },
+  7: { size: [1024, 1536], baseX: 481, baseY: 1500, top: 14, height: 196 },
+  8: { size: [1024, 1536], baseX: 427, baseY: 1508, top: 10, height: 210 },
+  9: { size: [1086, 1448], baseX: 521, baseY: 1430, top: 16, height: 225 },
+  10: { size: [1024, 1536], baseX: 474, baseY: 1523, top: 6, height: 240 },
+  11: { size: [1024, 1536], baseX: 482, baseY: 1492, top: 42, height: 255 },
+  12: { size: [1024, 1536], baseX: 477, baseY: 1512, top: 26, height: 270 },
+  13: { size: [1086, 1448], baseX: 545, baseY: 1411, top: 41, height: 277 },
+  14: { size: [1024, 1536], baseX: 506, baseY: 1514, top: 27, height: 284 },
+  15: { size: [1086, 1448], baseX: 546, baseY: 1424, top: 32, height: 291 },
+  16: { size: [1086, 1448], baseX: 539, baseY: 1432, top: 23, height: 299 },
+  17: { size: [1086, 1448], baseX: 516, baseY: 1425, top: 31, height: 306 },
+  18: { size: [1086, 1448], baseX: 585, baseY: 1436, top: 12, height: 313 },
+  19: { size: [1086, 1448], baseX: 690, baseY: 1421, top: 16, height: 320 },
+};
+// 각 단계의 대표 그림 (씨앗 단계는 그림 없음). 성장할 때는 사이 그림을 차례로 보여 준다
+const STAGE_FRAME = [0, 3, 8, 12, 19];
+const GROWTH_FRAME_MS = 3000;
 
 const getHourDistance = (h1, h2) => {
   const diff = Math.abs(h1 - h2);
@@ -106,7 +250,6 @@ const calculateWeight = (currentHour, centerHour, range) => {
 export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const [stage, setStage] = useState(0);
   useEffect(() => { onStageChange?.(stage); }, [stage, onStageChange]);
-  const [idleStep, setIdleStep] = useState(0);
 
   // [햇빛]
   const [sunExp, setSunExp] = useState(0);
@@ -115,6 +258,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const sunAmountRef = useRef(0);
   const sunCanvasRef = useRef(null);
   const sunFlareParticles = useRef([]);
+  const [isSunFilling, setIsSunFilling] = useState(false);
+  const pendingSunRef = useRef(0);
 
   // [물]
   const [waterExp, setWaterExp] = useState(0);
@@ -125,6 +270,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const [isEmittingWater, setIsEmittingWater] = useState(false);
   const [waterWaveStrength, setWaterWaveStrength] = useState(0);
   const [waterTime, setWaterTime] = useState(0);
+  const [isWaterFilling, setIsWaterFilling] = useState(false);
+  const pendingWaterRef = useRef(0);
 
   const isPouring = isWaterActive && isMouseDown;
 
@@ -135,6 +282,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const airAmountRef = useRef(0);
   const balloonCanvasRef = useRef(null);
   const balloonParticles = useRef([]);
+  const [isAirFilling, setIsAirFilling] = useState(false);
+  const pendingAirRef = useRef(0);
 
   // [흙]
   const [soilExp, setSoilExp] = useState(0);
@@ -143,8 +292,48 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const soilCanvasRef = useRef(null);
   const soilTerrainCols = useRef(new Float32Array(104));
   const soilParticles = useRef([]);
+  const [isSoilFilling, setIsSoilFilling] = useState(false);
+  const isSoilFillingRef = useRef(false);
+  const pendingSoilRef = useRef(0);
+  useEffect(() => { isSoilFillingRef.current = isSoilFilling; }, [isSoilFilling]);
 
-  const [isLevelingUp, setIsLevelingUp] = useState(false);
+  // [미션]
+  const [openMission, setOpenMission] = useState(null);
+  const [doneMissions, setDoneMissions] = useState(EMPTY_MISSIONS);
+  const missionFill = {
+    water: { pending: pendingWaterRef, setFilling: setIsWaterFilling, filling: isWaterFilling, exp: waterExp },
+    sun: { pending: pendingSunRef, setFilling: setIsSunFilling, filling: isSunFilling, exp: sunExp },
+    air: { pending: pendingAirRef, setFilling: setIsAirFilling, filling: isAirFilling, exp: lifeExp },
+    soil: { pending: pendingSoilRef, setFilling: setIsSoilFilling, filling: isSoilFilling, exp: soilExp },
+  };
+
+  // 미션 체크/해제 → 한 칸 몫을 채우거나 덜어낼 양으로 쌓아 두고, 각 뱃지 루프가 조금씩 흘려 넣는다
+  const toggleMission = (kind, id) => {
+    const willCheck = !doneMissions[kind].includes(id);
+    setDoneMissions((prev) => ({
+      ...prev,
+      [kind]: willCheck ? [...prev[kind], id] : prev[kind].filter((m) => m !== id),
+    }));
+    const { items } = RESOURCE_MISSIONS[kind];
+    const share = 100 / items.length;
+    const { pending, exp } = missionFill[kind];
+    if (willCheck && doneMissions[kind].length + 1 === items.length) {
+      // 마지막 미션은 오차 없이 끝까지 가득 채운다
+      pending.current = 101 - exp;
+    } else {
+      pending.current += willCheck ? share : -share;
+    }
+    missionFill[kind].setFilling(true);
+  };
+
+  // 가득 찬 원소를 쓰면 미션도 새로 시작
+  const resetMissions = (kind) => {
+    setOpenMission((open) => (open === kind ? null : open));
+    setDoneMissions((prev) => ({ ...prev, [kind]: [] }));
+    missionFill[kind].pending.current = 0;
+    missionFill[kind].setFilling(false);
+  };
+
 
   // 환경 및 시간
   const [mousePos, setMousePos] = useState({ x: -400, y: -400 });
@@ -153,9 +342,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const sceneRef = useRef(null);
   const [flowerScale, setFlowerScale] = useState(1);
   const [chargingResource, setChargingResource] = useState(null);
-  const chargePointer = useRef(null);
   const pourPointer = useRef(null);
-  const suppressBadgeClick = useRef(false);
 
   // 글로벌 마우스 좌표 추적 (물뿌리개 위치용)
   useEffect(() => {
@@ -173,51 +360,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     isChargingSoilRef.current = false;
     setIsWaterChargingState(false);
     setChargingResource(null);
-    chargePointer.current = null;
   }, []);
-
-  const setCharging = (kind) => {
-    stopCharging();
-    setChargingResource(kind);
-    if (kind === 'water') setIsWaterChargingState(true);
-    if (kind === 'sun') isChargingSunRef.current = true;
-    if (kind === 'air') isBlowingUpdraftRef.current = true;
-    if (kind === 'soil') isChargingSoilRef.current = true;
-  };
-
-  const badgeEvents = (kind, amount, active) => ({
-    onPointerDown: (e) => {
-      if (!e.isPrimary || e.button !== 0) return;
-      e.stopPropagation();
-      suppressBadgeClick.current = !active && amount < 99;
-      if (suppressBadgeClick.current) {
-        setCharging(kind);
-        chargePointer.current = e.pointerId;
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }
-    },
-    onPointerUp: (e) => {
-      if (chargePointer.current === e.pointerId) stopCharging();
-    },
-    onPointerCancel: (e) => { if (chargePointer.current === e.pointerId) stopCharging(); },
-    onLostPointerCapture: (e) => { if (chargePointer.current === e.pointerId) stopCharging(); },
-    onContextMenu: (e) => e.preventDefault(),
-    onKeyDown: (e) => {
-      if (e.key !== ' ' && e.key !== 'Enter') return;
-      e.preventDefault();
-      if (!e.repeat) {
-        suppressBadgeClick.current = !active && amount < 99;
-        if (suppressBadgeClick.current) setCharging(kind);
-      }
-    },
-    onKeyUp: (e) => {
-      if (e.key !== ' ' && e.key !== 'Enter') return;
-      e.preventDefault();
-      stopCharging();
-      if (!suppressBadgeClick.current) e.currentTarget.click();
-    },
-    onBlur: stopCharging,
-  });
 
   const stopPouring = useCallback(() => {
     setIsMouseDown(false);
@@ -246,11 +389,127 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     };
   }, [stopCharging, stopPouring]);
 
-  const triggerLevelUp = useCallback(() => {
-    setIsLevelingUp(true);
-    setStage((s) => (s + 1) % 3);
-    setTimeout(() => setIsLevelingUp(false), 900);
+  // [꽃 그림] 지금 보이는 그림 번호 (0 = 없음)
+  const [plantFrame, setPlantFrame] = useState(STAGE_FRAME[0]);
+  const growthTimers = useRef([]);
+  const stageRef = useRef(stage);
+  stageRef.current = stage;
+
+  const clearGrowthTimers = () => {
+    growthTimers.current.forEach(clearTimeout);
+    growthTimers.current = [];
+  };
+
+  // 단계를 바꾼다. 한 단계 자랄 때는 사이 그림을 3초씩 보여 준 뒤 대표 그림에서 멈춘다
+  const goToStage = useCallback((nextStage) => {
+    const prevStage = stageRef.current;
+    clearGrowthTimers();
+    setStage(nextStage);
+    if (nextStage !== prevStage + 1) {
+      setPlantFrame(STAGE_FRAME[nextStage]);
+      return;
+    }
+    const from = STAGE_FRAME[prevStage] + 1;
+    for (let frame = from; frame <= STAGE_FRAME[nextStage]; frame++) {
+      growthTimers.current.push(setTimeout(() => setPlantFrame(frame), (frame - from) * GROWTH_FRAME_MS));
+    }
   }, []);
+
+  useEffect(() => clearGrowthTimers, []);
+
+  // 그림이 바뀔 때 깜빡이지 않도록 미리 받아 둔다
+  useEffect(() => {
+    Object.keys(PLANT_FRAMES).forEach((frame) => { new Image().src = `${BASE_URL}${frame}.png`; });
+  }, []);
+
+  // [성장] 한 단계에서 네 원소를 각각 한 번씩 끝까지 주면 다음 단계로 자란다
+  // supplying: 가득 채워 주기 시작한 원소 (도중에 멈춰도 이어서 줄 수 있음)
+  // given: 이번 단계에 이미 다 준 원소
+  const [supplying, setSupplying] = useState(EMPTY_FLAGS);
+  const [given, setGiven] = useState(EMPTY_FLAGS);
+  const givenCount = Object.values(given).filter(Boolean).length;
+  const isFullyGrown = stage === LAST_STAGE;
+
+  const resourceControl = {
+    water: { active: isWaterActive, setActive: setIsWaterActive, exp: waterExp, onPause: stopPouring },
+    sun: { active: isSunActive, setActive: setIsSunActive, exp: sunExp },
+    air: { active: isWindActive, setActive: setIsWindActive, exp: lifeExp },
+    soil: { active: isSoilActive, setActive: setIsSoilActive, exp: soilExp },
+  };
+
+  // 주던 원소가 바닥나면 '이번 단계에 줬음'으로 표시
+  useEffect(() => {
+    const status = {
+      water: [waterExp, isWaterActive],
+      sun: [sunExp, isSunActive],
+      air: [lifeExp, isWindActive],
+      soil: [soilExp, isSoilActive],
+    };
+    const finished = Object.keys(status).filter(
+      (kind) => supplying[kind] && !status[kind][1] && status[kind][0] <= 0.5
+    );
+    if (!finished.length) return;
+    const flags = Object.fromEntries(finished.map((kind) => [kind, true]));
+    setSupplying((prev) => ({ ...prev, ...Object.fromEntries(finished.map((kind) => [kind, false])) }));
+    setGiven((prev) => ({ ...prev, ...flags }));
+  }, [supplying, waterExp, isWaterActive, sunExp, isSunActive, lifeExp, isWindActive, soilExp, isSoilActive]);
+
+  // 네 원소를 다 받으면 잠시 뒤 자동으로 성장 (마지막 단계에서는 그대로 머문다)
+  useEffect(() => {
+    if (givenCount < RESOURCE_KINDS.length || isFullyGrown) return;
+    const timer = setTimeout(() => {
+      goToStage(stageRef.current + 1);
+      setGiven(EMPTY_FLAGS);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [givenCount, isFullyGrown, goToStage]);
+
+  const handleBadgeClick = (kind) => {
+    const { active, setActive, exp, onPause } = resourceControl[kind];
+    if (active) { setActive(false); onPause?.(); }
+    else if (given[kind]) return;
+    else if (supplying[kind] && exp > 0) setActive(true);
+    else if (exp >= 99) {
+      setActive(true);
+      setSupplying((prev) => ({ ...prev, [kind]: true }));
+      resetMissions(kind);
+    }
+    else setOpenMission((open) => (open === kind ? null : kind));
+  };
+
+  const badgeStatus = (kind) => {
+    const { active, exp } = resourceControl[kind];
+    if (active) return '사용 중, 눌러 중지';
+    if (given[kind]) return '이번 단계에 이미 줬어요';
+    if (supplying[kind] && exp > 0) return '눌러 이어서 주기';
+    if (exp >= 99) return '눌러 사용';
+    return `눌러 ${RESOURCE_MISSIONS[kind].name} 미션 보기`;
+  };
+
+  const badgeAmount = (kind) => {
+    const { active, exp } = resourceControl[kind];
+    if (active) return '사용 중';
+    if (given[kind]) return '줬어요';
+    return `${Math.round(exp)}%`;
+  };
+
+  const givenStamp = (kind) => (
+    <AnimatePresence>
+      {given[kind] && (
+        <motion.span
+          className="given-stamp"
+          aria-hidden="true"
+          style={{ '--accent': RESOURCE_MISSIONS[kind].accent }}
+          initial={{ scale: 0, rotate: -30, opacity: 0 }}
+          animate={{ scale: 1, rotate: -8, opacity: 1 }}
+          exit={{ scale: 0, opacity: 0 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 16 }}
+        >
+          <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        </motion.span>
+      )}
+    </AnimatePresence>
+  );
 
   // 물 뱃지 유체 물리
   useEffect(() => {
@@ -267,10 +526,20 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     let interval = null;
     let decayInterval = null;
 
-    if (isWaterChargingState && !isWaterActive) {
+    const isHoldCharging = isWaterChargingState && !isWaterActive;
+
+    if (isHoldCharging || isWaterFilling) {
       setWaterWaveStrength(1);
       interval = setInterval(() => {
-        setWaterExp((prev) => Math.min(100, prev + 0.95));
+        if (isHoldCharging) {
+          setWaterExp((prev) => Math.min(100, prev + 0.95));
+          return;
+        }
+        const pending = pendingWaterRef.current;
+        const step = Math.sign(pending) * Math.min(0.95, Math.abs(pending));
+        pendingWaterRef.current = Math.abs(pending - step) < 0.001 ? 0 : pending - step;
+        setWaterExp((prev) => Math.max(0, Math.min(100, prev + step)));
+        if (pendingWaterRef.current === 0) setIsWaterFilling(false);
       }, 30);
     } else {
       decayInterval = setInterval(() => {
@@ -288,7 +557,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
       if (interval) clearInterval(interval);
       if (decayInterval) clearInterval(decayInterval);
     };
-  }, [isWaterChargingState, isWaterActive]);
+  }, [isWaterChargingState, isWaterActive, isWaterFilling]);
 
   useEffect(() => {
     let consumeInterval = null;
@@ -332,8 +601,20 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     const animateSun = () => {
       ctx.clearRect(0, 0, width, height);
 
-      if (isChargingSunRef.current && !isSunActive) {
+      const isHoldCharging = isChargingSunRef.current && !isSunActive;
+      const pending = pendingSunRef.current;
+
+      if (isHoldCharging) {
         sunAmountRef.current = Math.min(100, sunAmountRef.current + 0.65);
+      } else if (pending !== 0) {
+        // 미션 보상: 쌓아 둔 몫을 충전과 같은 속도로 흘려 넣는다
+        const step = Math.sign(pending) * Math.min(0.65, Math.abs(pending));
+        pendingSunRef.current = Math.abs(pending - step) < 0.001 ? 0 : pending - step;
+        sunAmountRef.current = Math.max(0, Math.min(100, sunAmountRef.current + step));
+        if (pendingSunRef.current === 0) setIsSunFilling(false);
+      }
+
+      if (isHoldCharging || pending > 0) {
         if (Math.random() < 0.65) {
           const angle = Math.random() * Math.PI * 2;
           const speed = Math.random() * 1.8 + 1.0;
@@ -344,7 +625,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
             vy: Math.sin(angle) * speed,
             life: 1.0,
             size: Math.random() * 1.4 + 0.8,
-            color: Math.random() > 0.4 ? '#fef08a' : '#fb923c',
+            color: Math.random() > 0.4 ? '#f6c73b' : '#e8892b',
           });
         }
       }
@@ -363,100 +644,69 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
       ctx.arc(centerX, centerY, orbRadius, 0, Math.PI * 2);
       ctx.clip();
 
-      const bgGrad = ctx.createRadialGradient(centerX, centerY, 4, centerX, centerY, orbRadius);
-      bgGrad.addColorStop(0, '#1c1917');
-      bgGrad.addColorStop(0.6, '#0f172a');
-      bgGrad.addColorStop(1, '#020617');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, width, height);
-
       if (p > 0.001) {
         const time = frameCount * 0.035;
+        const coreRadius = 7 + Math.pow(p, 0.95) * 47;
+        ctx.lineCap = 'round';
 
+        // 바깥 광선: 주황 크레파스 획
         const rayCount1 = 16;
         const maxRayLen1 = 16 + p * 40;
         ctx.save();
         ctx.translate(centerX, centerY);
         ctx.rotate(time * 0.6);
-
+        ctx.strokeStyle = `rgba(232, 137, 43, ${0.9 * Math.min(1, p * 3)})`;
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
         for (let i = 0; i < rayCount1; i++) {
           const angle = (i / rayCount1) * Math.PI * 2;
           const wobble = Math.sin(time * 3 + i) * 3.0 * p;
           const len = maxRayLen1 + wobble;
-
-          const rayGrad = ctx.createLinearGradient(0, 0, Math.cos(angle) * len, Math.sin(angle) * len);
-          rayGrad.addColorStop(0, `rgba(254, 240, 138, ${0.85 * p})`);
-          rayGrad.addColorStop(0.5, `rgba(245, 158, 11, ${0.45 * p})`);
-          rayGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
-
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(Math.cos(angle - 0.12) * len * 0.5, Math.sin(angle - 0.12) * len * 0.5);
+          ctx.moveTo(Math.cos(angle) * coreRadius * 0.7, Math.sin(angle) * coreRadius * 0.7);
           ctx.lineTo(Math.cos(angle) * len, Math.sin(angle) * len);
-          ctx.lineTo(Math.cos(angle + 0.12) * len * 0.5, Math.sin(angle + 0.12) * len * 0.5);
-          ctx.closePath();
-          ctx.fillStyle = rayGrad;
-          ctx.fill();
         }
+        ctx.stroke();
         ctx.restore();
 
+        // 안쪽 광선: 노랑 크레파스 획
         const rayCount2 = 12;
         const maxRayLen2 = 12 + p * 32;
         ctx.save();
         ctx.translate(centerX, centerY);
         ctx.rotate(-time * 0.9);
-
+        ctx.strokeStyle = `rgba(246, 199, 59, ${0.95 * Math.min(1, p * 3)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
         for (let i = 0; i < rayCount2; i++) {
           const angle = (i / rayCount2) * Math.PI * 2;
           const wobble = Math.cos(time * 4 + i) * 2.2 * p;
           const len = maxRayLen2 + wobble;
-
-          const rayGrad2 = ctx.createLinearGradient(0, 0, Math.cos(angle) * len, Math.sin(angle) * len);
-          rayGrad2.addColorStop(0, `rgba(255, 255, 255, ${0.9 * p})`);
-          rayGrad2.addColorStop(0.4, `rgba(253, 224, 71, ${0.6 * p})`);
-          rayGrad2.addColorStop(1, 'rgba(249, 115, 22, 0)');
-
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(Math.cos(angle - 0.15) * len * 0.45, Math.sin(angle - 0.15) * len * 0.45);
+          ctx.moveTo(Math.cos(angle) * coreRadius * 0.7, Math.sin(angle) * coreRadius * 0.7);
           ctx.lineTo(Math.cos(angle) * len, Math.sin(angle) * len);
-          ctx.lineTo(Math.cos(angle + 0.15) * len * 0.45, Math.sin(angle + 0.15) * len * 0.45);
-          ctx.closePath();
-          ctx.fillStyle = rayGrad2;
-          ctx.fill();
         }
+        ctx.stroke();
         ctx.restore();
 
+        // 은은한 햇무리: 연노랑으로 한 번 문지른 면
         const auraRadius = 14 + p * 45;
-        const auraGrad = ctx.createRadialGradient(centerX, centerY, 4, centerX, centerY, auraRadius);
-        auraGrad.addColorStop(0, `rgba(254, 240, 138, ${0.85 * p})`);
-        auraGrad.addColorStop(0.4, `rgba(245, 158, 11, ${0.55 * p})`);
-        auraGrad.addColorStop(0.8, `rgba(239, 68, 68, ${0.25 * p})`);
-        auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = auraGrad;
+        ctx.fillStyle = `rgba(250, 214, 110, ${0.4 * p})`;
         ctx.beginPath();
         ctx.arc(centerX, centerY, auraRadius, 0, Math.PI * 2);
         ctx.fill();
 
-        const coreRadius = 7 + Math.pow(p, 0.95) * 47;
-        const coreGrad = ctx.createRadialGradient(
-          centerX,
-          centerY,
-          0,
-          centerX,
-          centerY,
-          coreRadius
-        );
-        coreGrad.addColorStop(0, '#ffffff');
-        coreGrad.addColorStop(0.25, '#fef08a');
-        coreGrad.addColorStop(0.55, '#f59e0b');
-        coreGrad.addColorStop(0.85, '#ea580c');
-        coreGrad.addColorStop(1, '#c2410c');
-
-        ctx.fillStyle = coreGrad;
+        // 해 본체: 노랑 바탕 + 주황 빗금 + 주황 테두리
+        const core = new Path2D();
+        core.arc(centerX, centerY, coreRadius, 0, Math.PI * 2);
+        ctx.fillStyle = '#f9c93c';
+        ctx.fill(core);
+        ctx.fillStyle = 'rgba(253, 232, 150, 0.85)';
         ctx.beginPath();
-        ctx.arc(centerX, centerY, coreRadius, 0, Math.PI * 2);
+        ctx.arc(centerX - coreRadius * 0.25, centerY - coreRadius * 0.25, coreRadius * 0.5, 0, Math.PI * 2);
         ctx.fill();
+        hatchCrayon(ctx, core, 'rgba(232, 137, 43, 0.4)', 5, 1.4);
+        ctx.strokeStyle = '#e8892b';
+        ctx.lineWidth = 3;
+        ctx.stroke(core);
       }
 
       for (let i = sunFlareParticles.current.length - 1; i >= 0; i--) {
@@ -489,7 +739,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     };
 
     animId = requestAnimationFrame(animateSun);
-    return () => cancelAnimationFrame(animateSun);
+    return () => cancelAnimationFrame(animId);
   }, [isSunActive]);
 
   // 바람 뱃지 캔버스
@@ -508,8 +758,20 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     const animateBalloon = () => {
       ctx.clearRect(0, 0, width, height);
 
-      if (isBlowingUpdraftRef.current && !isWindActive) {
+      const isHoldCharging = isBlowingUpdraftRef.current && !isWindActive;
+      const pending = pendingAirRef.current;
+
+      if (isHoldCharging) {
         airAmountRef.current = Math.min(100, airAmountRef.current + 0.65);
+      } else if (pending !== 0) {
+        // 미션 보상: 쌓아 둔 몫을 충전과 같은 속도로 불어 넣는다
+        const step = Math.sign(pending) * Math.min(0.65, Math.abs(pending));
+        pendingAirRef.current = Math.abs(pending - step) < 0.001 ? 0 : pending - step;
+        airAmountRef.current = Math.max(0, Math.min(100, airAmountRef.current + step));
+        if (pendingAirRef.current === 0) setIsAirFilling(false);
+      }
+
+      if (isHoldCharging || pending > 0) {
         if (airAmountRef.current < 99 && Math.random() < 0.6) {
           balloonParticles.current.push({
             x: 3,
@@ -568,30 +830,27 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
           points.push({ x: px, y: py });
         }
 
-        ctx.beginPath();
-        ctx.moveTo(points[0].x, points[0].y);
+        const balloon = new Path2D();
+        balloon.moveTo(points[0].x, points[0].y);
         for (let i = 1; i < points.length; i++) {
           const xc = (points[i].x + points[i - 1].x) / 2;
           const yc = (points[i].y + points[i - 1].y) / 2;
-          ctx.quadraticCurveTo(points[i - 1].x, points[i - 1].y, xc, yc);
+          balloon.quadraticCurveTo(points[i - 1].x, points[i - 1].y, xc, yc);
         }
-        ctx.lineTo(points[points.length - 1].x, points[points.length - 1].y);
-        ctx.closePath();
+        balloon.lineTo(points[points.length - 1].x, points[points.length - 1].y);
+        balloon.closePath();
 
         const lightOffsetX = sphereCenterX - balloonRadius * 0.25;
         const lightOffsetY = sphereCenterY - balloonRadius * 0.25;
-        const balloonGrad = ctx.createRadialGradient(
-          lightOffsetX, lightOffsetY, Math.max(1.5, balloonRadius * 0.08),
-          sphereCenterX, sphereCenterY, Math.max(6, balloonRadius * 1.15)
-        );
-        balloonGrad.addColorStop(0, '#f7fee7');
-        balloonGrad.addColorStop(0.25, '#d1fae5');
-        balloonGrad.addColorStop(0.6, '#6ee7b7');
-        balloonGrad.addColorStop(0.88, '#34d399');
-        balloonGrad.addColorStop(1, '#059669');
 
-        ctx.fillStyle = balloonGrad;
-        ctx.fill();
+        // 연두 크레파스 바탕 + 초록 빗금 + 진초록 테두리
+        ctx.fillStyle = '#8fce8f';
+        ctx.fill(balloon);
+        hatchCrayon(ctx, balloon, 'rgba(63, 143, 90, 0.4)', 5, 1.4);
+        ctx.strokeStyle = '#3f8f5a';
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = 'round';
+        ctx.stroke(balloon);
 
         if (balloonRadius > 8) {
           ctx.save();
@@ -605,7 +864,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
             0,
             Math.PI * 2
           );
-          ctx.fillStyle = `rgba(255, 255, 255, ${Math.max(0.12, 0.52 - p * 0.25)})`;
+          ctx.fillStyle = `rgba(251, 246, 234, ${Math.max(0.35, 0.8 - p * 0.3)})`;
           ctx.fill();
           ctx.restore();
         }
@@ -613,7 +872,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
         if (p < 0.98) {
           ctx.beginPath();
           ctx.ellipse(1.5, centerY, 1.8, Math.min(10, 2 + p * 8), 0, 0, Math.PI * 2);
-          ctx.fillStyle = '#10b981';
+          ctx.fillStyle = '#3f8f5a';
           ctx.fill();
         }
       }
@@ -631,7 +890,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
 
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(240, 253, 250, ${pt.life * 0.8})`;
+        ctx.fillStyle = `rgba(111, 160, 190, ${pt.life * 0.8})`;
         ctx.fill();
       }
 
@@ -646,7 +905,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     };
 
     animId = requestAnimationFrame(animateBalloon);
-    return () => cancelAnimationFrame(animateBalloon);
+    return () => cancelAnimationFrame(animId);
   }, [isWindActive]);
 
   // 흙 뱃지 캔버스
@@ -662,31 +921,66 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     const animateSoil = () => {
       ctx.clearRect(0, 0, width, height);
 
+      const MAX_VOL = 8800;
+      const soilLevel = () => {
+        let vol = 0;
+        for (let i = 0; i < width; i++) vol += soilTerrainCols.current[i];
+        return (vol / MAX_VOL) * 100;
+      };
+
+      // 흙 한 알이 쌓이면 늘어나는 양(%) — 주변 칸까지 퍼지는 몫 포함, 가장자리 손실 보정
+      const grainLevel = (size) => ((size * 0.95 * 2.72) / MAX_VOL) * 100;
+
+      // budget(%)이 주어지면 그만큼만 뿌리고, 실제로 뿌린 양을 돌려준다
+      const spawnSoil = (currentLevel, budget = Infinity) => {
+        let shiftProgress = Math.max(0, (currentLevel - 70) / 30);
+        let moveDistance = 45 * (4 / 3);
+        let baseX = 7 + shiftProgress * moveDistance;
+        let vxDir = 1 - shiftProgress * (4 / 3);
+        let used = 0;
+
+        for (let i = 0; i < 12 && used < budget; i++) {
+          const size = Math.random() * 0.5 + 0.6;
+          soilParticles.current.push({
+            x: Math.random() * 8 + (baseX - 4),
+            y: -6,
+            vx: (Math.random() * 1.0 + 1.2) * vxDir + (Math.random() - 0.5) * shiftProgress * 0.5,
+            vy: Math.random() * 1.0 + 0.6,
+            state: 'fall',
+            size,
+          });
+          used += grainLevel(size);
+        }
+        return used;
+      };
+
       if (isChargingSoilRef.current && !isSoilActive) {
         let currentVol = 0;
         for (let i = 0; i < width; i++) {
           currentVol += Math.min(height, soilTerrainCols.current[i]);
         }
-        const MAX_VOL = 8800;
         let currentLevel = Math.min(100, (currentVol / MAX_VOL) * 100);
 
-        if (currentLevel < 100) {
-          let shiftProgress = Math.max(0, (currentLevel - 70) / 30);
-          let moveDistance = 45 * (4 / 3);
-          let baseX = 7 + shiftProgress * moveDistance;
-          let vxDir = 1 - shiftProgress * (4 / 3);
-
-          for (let i = 0; i < 12; i++) {
-            soilParticles.current.push({
-              x: Math.random() * 8 + (baseX - 4),
-              y: -6,
-              vx: (Math.random() * 1.0 + 1.2) * vxDir + (Math.random() - 0.5) * shiftProgress * 0.5,
-              vy: Math.random() * 1.0 + 0.6,
-              state: 'fall',
-              size: Math.random() * 0.5 + 0.6,
-            });
-          }
+        if (currentLevel < 100) spawnSoil(currentLevel);
+      } else if (!isSoilActive && pendingSoilRef.current > 0) {
+        // 미션 보상: 한 칸 몫만큼의 흙만 뿌린다 (뿌린 양을 몫에서 차감)
+        const level = soilLevel();
+        pendingSoilRef.current = level >= 100
+          ? 0
+          : Math.max(0, pendingSoilRef.current - spawnSoil(level, pendingSoilRef.current));
+      } else if (!isSoilActive && pendingSoilRef.current === 0 && isSoilFillingRef.current
+        && !soilParticles.current.some((p) => p.state === 'fall')) {
+        // 뿌린 흙이 다 내려앉으면 채우기 끝
+        setIsSoilFilling(false);
+      } else if (!isSoilActive && pendingSoilRef.current < 0) {
+        // 미션 해제: 한 칸 몫만큼 흙을 고르게 걷어낸다
+        const before = soilLevel();
+        for (let i = 0; i < width; i++) {
+          soilTerrainCols.current[i] = Math.max(0, soilTerrainCols.current[i] - 0.35);
         }
+        const removed = before - soilLevel();
+        pendingSoilRef.current = removed > 0 ? Math.min(0, pendingSoilRef.current + removed) : 0;
+        if (pendingSoilRef.current === 0) setIsSoilFilling(false);
       }
 
       if (isSoilActive) {
@@ -700,7 +994,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
         if (currentVol <= 50) {
           setIsSoilActive(false);
           soilTerrainCols.current.fill(0);
-          triggerLevelUp();
         }
       }
 
@@ -756,9 +1049,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
       }
 
       const drawSmoothedTerrain = (fillColor, scaleY, offsetHeight) => {
-        ctx.fillStyle = fillColor;
-        ctx.beginPath();
-        ctx.moveTo(0, height);
+        const terrain = new Path2D();
+        terrain.moveTo(0, height);
 
         for (let i = 0; i < width; i++) {
           let sum = 0;
@@ -771,17 +1063,22 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
             count++;
           }
           let avgHeight = sum / count;
-          ctx.lineTo(i, height - avgHeight * scaleY + offsetHeight);
+          terrain.lineTo(i, height - avgHeight * scaleY + offsetHeight);
         }
-        ctx.lineTo(width, height);
-        ctx.fill();
+        terrain.lineTo(width, height);
+        terrain.closePath();
+        ctx.fillStyle = fillColor;
+        ctx.fill(terrain);
+        return terrain;
       };
 
-      drawSmoothedTerrain('#78350f', 1.05, -2);
-      drawSmoothedTerrain('#92400e', 1.0, 0);
-      drawSmoothedTerrain('#b45309', 0.9, 3);
+      // 갈색 크레파스 세 겹 + 맨 위 겹에 빗금
+      drawSmoothedTerrain('#5e3b22', 1.05, -2);
+      drawSmoothedTerrain('#7a4d2c', 1.0, 0);
+      const topSoil = drawSmoothedTerrain('#9a6638', 0.9, 3);
+      hatchCrayon(ctx, topSoil, 'rgba(70, 42, 22, 0.35)', 5, 1.4);
 
-      ctx.strokeStyle = '#b45309';
+      ctx.strokeStyle = '#7a4d2c';
       ctx.beginPath();
       for (let p of soilParticles.current) {
         ctx.moveTo(p.x, p.y);
@@ -806,8 +1103,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     };
 
     animId = requestAnimationFrame(animateSoil);
-    return () => cancelAnimationFrame(animateSoil);
-  }, [isSoilActive, triggerLevelUp]);
+    return () => cancelAnimationFrame(animId);
+  }, [isSoilActive]);
 
   // 키보드 리스너
   useEffect(() => {
@@ -828,7 +1125,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
         isChargingSoilRef.current = true;
       } else if (e.key === 'g' || e.key === 'G' || e.key === 'ㅎ') {
         e.preventDefault();
-        setStage((prev) => (prev + 1) % 3);
+        goToStage((stageRef.current + 1) % STAGE_NAMES.length);
+        setGiven(EMPTY_FLAGS);
       }
     };
 
@@ -918,16 +1216,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     return () => clearInterval(interval);
   }, [isEmittingWater, isWaterActive, mousePos]);
 
-  const randomWind = useMemo(() => {
-    const wetDrag = 1 - wetness * 0.25;
-    const stemAngle = getRandom(-3.5, 3.5) * wetDrag;
-    return {
-      stemRotate: stemAngle,
-      headRotate: stemAngle * getRandom(1.5, 2.0),
-      headY: wetness * 4 + getRandom(-2, 2),
-      duration: getRandom(2.4, 3.6) + wetness * 0.4,
-    };
-  }, [idleStep, wetness]);
 
   const waterBadgePaths = useMemo(() => {
     const width = 104;
@@ -1211,29 +1499,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
             transition: 'filter 0.3s ease-out',
           }}
         >
-          {/* 레벨업 충격파 링 */}
-          <AnimatePresence>
-            {isLevelingUp && (
-              <motion.div
-                initial={{ scale: 0.3, opacity: 1 }}
-                animate={{ scale: 2.2, opacity: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.85, ease: 'easeOut' }}
-                style={{
-                  position: 'absolute',
-                  bottom: '80px',
-                  width: '180px',
-                  height: '180px',
-                  borderRadius: '50%',
-                  border: '4px solid #a7f3d0',
-                  boxShadow: '0 0 35px #6ee7b7, inset 0 0 35px #a7f3d0',
-                  pointerEvents: 'none',
-                  zIndex: 10,
-                }}
-              />
-            )}
-          </AnimatePresence>
-
           {/* 포자 파티클 (바람 활성화 시) */}
           <AnimatePresence>
             {isWindActive && (
@@ -1274,142 +1539,45 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
             )}
           </AnimatePresence>
 
-          {/* ========================================================
-              [단계 0] 🌱 새싹 (baby.png)
-             ======================================================== */}
-          <motion.div
-            animate={
-              stage === 0
-                ? {
-                    scale: isLevelingUp ? 1.25 : isSoilActive ? 1.08 : isWindActive ? 1.06 : 1,
-                    opacity: 1,
-                    y: isSoilActive ? 6 : isWindActive ? -4 : 0,
-                    rotate: isSoilActive ? 0 : isWindActive ? randomWind.stemRotate * 0.4 : randomWind.stemRotate * 0.7,
-                  }
-                : { scale: 0.2, opacity: 0, y: 20 }
-            }
-            transition={{ type: 'spring', stiffness: 180, damping: 14 }}
-            style={{
-              position: 'absolute',
-              bottom: '10px',
-              width: '130px',
-              transformOrigin: 'bottom center',
-              zIndex: 3,
-            }}
-          >
-            <img
-              src={`${BASE_URL}baby.png`}
-              alt="Sprout"
-              style={{ width: '100%', height: 'auto', display: 'block' }}
-            />
-          </motion.div>
-
-          {/* ========================================================
-              [단계 1] 🌿 봉오리 (bloom.png - 흙 구덩이 높이 안착)
-             ======================================================== */}
-          <motion.div
-            animate={
-              stage === 1
-                ? {
-                    scale: isLevelingUp ? 1.25 : isSoilActive ? 1.06 : isWindActive ? 1.06 : 1,
-                    opacity: 1,
-                    y: isSoilActive ? 6 : isWindActive ? -6 : 0,
-                    rotate: isSoilActive ? 0 : isWindActive ? randomWind.headRotate * 0.4 : randomWind.headRotate * 0.7,
-                  }
-                : { scale: 0.2, opacity: 0, y: 30 }
-            }
-            transition={{
-              type: 'spring',
-              stiffness: 160,
-              damping: 14,
-              opacity: { duration: 0.25 },
-            }}
-            style={{
-              position: 'absolute',
-              bottom: '45px',
-              width: '215px',
-              transformOrigin: 'bottom center',
-              zIndex: 3,
-            }}
-          >
-            <img
-              src={`${BASE_URL}bloom.png`}
-              alt="Bud"
-              style={{ width: '100%', height: 'auto', display: 'block' }}
-            />
-          </motion.div>
-
-          {/* ========================================================
-              [단계 2] 🌸 만개 줄기 (stemd.png - 3단계 전용)
-             ======================================================== */}
-          <motion.div
-            animate={
-              stage === 2
-                ? {
-                    scaleY: isLevelingUp ? 1.15 : isSoilActive ? 0.95 : isWindActive ? 1.08 : 1,
-                    opacity: 1,
-                    rotate: isSoilActive ? 0 : isWindActive ? randomWind.stemRotate * 0.4 : randomWind.stemRotate,
-                  }
-                : { scaleY: 0, opacity: 0 }
-            }
-            transition={
-              stage === 2
-                ? {
-                    scaleY: { type: 'spring', stiffness: 140, damping: 12 },
-                    rotate: { duration: isSoilActive ? 0.2 : isWindActive ? 0.3 : randomWind.duration, ease: 'easeInOut' },
-                  }
-                : { duration: 0.3 }
-            }
-            onAnimationComplete={() => {
-              setIdleStep((prev) => prev + 1);
-            }}
-            style={{
-              position: 'absolute',
-              bottom: 0,
-              width: '100%',
-              transformOrigin: 'bottom center',
-              zIndex: 1,
-            }}
-          >
-            <img
-              src={`${BASE_URL}stemd.png`}
-              alt="Stem"
-              style={{ width: '100%', height: 'auto', display: 'block' }}
-            />
-          </motion.div>
-
-          {/* ========================================================
-              [단계 2] 🌸 만개 꽃 머리 (headd.png - 3단계 전용)
-             ======================================================== */}
-          <motion.div
-            animate={
-              stage === 2
-                ? {
-                    scale: isLevelingUp ? 1.25 : isSoilActive ? 1.1 : isWindActive ? 1.07 : 1,
-                    opacity: 1,
-                    rotate: isSoilActive ? 0 : isWindActive ? randomWind.headRotate * 0.35 : randomWind.headRotate,
-                    y: isSoilActive ? 12 : isWindActive ? -11 : randomWind.headY,
-                  }
-                : { scale: 0, opacity: 0, rotate: -35 }
-            }
-            transition={{
-              scale: { type: 'spring', stiffness: 120, damping: 12 },
-              rotate: { duration: isSoilActive ? 0.2 : isWindActive ? 0.3 : randomWind.duration * 0.95, ease: 'easeInOut' },
-            }}
-            style={{
-              position: 'absolute',
-              top: '-10%',
-              width: '80%',
-              transformOrigin: 'bottom center',
-              zIndex: 3,
-            }}
-          >
-            <img
-              src={`${BASE_URL}headd.png`}
-              alt="Flower Head"
-              style={{ width: '100%', height: 'auto', display: 'block' }}
-            />
-          </motion.div>
+          {/* 꽃 그림: 밑동을 바닥점에 고정한 0×0 기준점 위에 얹고, 바뀔 때는 겹쳐서 부드럽게 교체만 한다 */}
+          <AnimatePresence initial={false}>
+            {plantFrame > 0 && (() => {
+              const art = PLANT_FRAMES[plantFrame];
+              const k = art.height / (art.baseY - art.top);
+              return (
+                <motion.div
+                  key={plantFrame}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.6, ease: 'easeInOut' }}
+                  style={{
+                    position: 'absolute',
+                    bottom: PLANT_GROUND,
+                    left: '50%',
+                    width: 0,
+                    height: 0,
+                    zIndex: 3,
+                  }}
+                >
+                  <img
+                    src={`${BASE_URL}${plantFrame}.png`}
+                    alt=""
+                    draggable={false}
+                    style={{
+                      position: 'absolute',
+                      left: -art.baseX * k,
+                      bottom: -(art.size[1] - art.baseY) * k,
+                      width: art.size[0] * k,
+                      height: art.size[1] * k,
+                      maxWidth: 'none',
+                      display: 'block',
+                    }}
+                  />
+                </motion.div>
+              );
+            })()}
+          </AnimatePresence>
 
           {/* 70% 수준으로 복원된 선명하고 은은한 흘러내림 물방울 */}
           {wetness > 0.12 && (
@@ -1575,98 +1743,52 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
       </p>
       </section>
       <footer className="care-panel">
-        <div className="care-heading"><h2>꽃 돌보기</h2><span>길게 눌러 채우고 · 톡 눌러 사용</span></div>
+        <div className="care-heading">
+          <h2>꽃 돌보기</h2>
+          <span className="growth-progress" role="status">
+            {isFullyGrown && givenCount === RESOURCE_KINDS.length
+              ? '꽃이 활짝 피었어요'
+              : `이번 단계 ${givenCount}/${RESOURCE_KINDS.length}`}
+          </span>
+          <span>눌러 미션 보기 · 가득 차면 눌러 사용</span>
+        </div>
       {/* ========================================================
           4대 원소 뱃지 패널
          ======================================================== */}
+      <CrayonFilterDefs />
       <div className="resource-grid">
         {/* 1. [물 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'water'}>
+        <div className="resource-cell" data-charging={chargingResource === 'water' || isWaterFilling} data-given={given.water}>
+        {givenStamp('water')}
         <motion.button
           className="resource-badge" type="button"
-          aria-label={`물 ${Math.round(waterExp)}%, ${isWaterActive ? '사용 중, 눌러 중지' : waterExp >= 99 ? '눌러 사용' : '길게 눌러 채우기'}`}
+          aria-label={`물 ${Math.round(waterExp)}%, ${badgeStatus('water')}`}
+          aria-disabled={given.water}
           aria-pressed={isWaterActive}
-          {...badgeEvents('water', waterExp, isWaterActive)}
+          aria-expanded={openMission === 'water'}
+          aria-controls="resource-missions"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
           whileHover={{ scale: 1.06, y: -2 }}
           whileTap={{ scale: 0.94 }}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (suppressBadgeClick.current) return;
-            if (isWaterActive) { setIsWaterActive(false); stopPouring(); }
-            else if (waterExp >= 99) setIsWaterActive(true);
-          }}
-          style={{
-            position: 'relative',
-            width: '104px',
-            height: '104px',
-            borderRadius: '50%',
-            border: isWaterActive ? '3px solid #38bdf8' : waterExp >= 99 ? '3px solid rgba(56, 189, 248, 0.6)' : '3px solid rgba(255, 255, 255, 0.25)',
-            background: 'radial-gradient(circle at 50% 25%, rgba(15, 23, 42, 0.8), rgba(3, 7, 18, 0.98))',
-            boxShadow: isWaterActive
-              ? '0 0 35px rgba(56, 189, 248, 0.9), inset 0 0 16px rgba(56, 189, 248, 0.4)'
-              : waterExp >= 99
-              ? '0 0 20px rgba(56, 189, 248, 0.5)'
-              : '0 8px 24px rgba(0, 0, 0, 0.45)',
-            backdropFilter: 'blur(12px)',
-            cursor: 'pointer',
-            padding: 0,
-            overflow: 'hidden',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-          title="물: 길게 눌러 채우기 · 가득 차면 눌러 사용"
+          onClick={(e) => { e.stopPropagation(); handleBadgeClick('water'); }}
+          style={crayonBadgeStyle}
+          title="물: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
-          <svg
-            viewBox="0 0 104 104"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              width: '100%',
-              height: '100%',
-              pointerEvents: 'none',
-              zIndex: 1,
-            }}
-          >
-            <defs>
-              <linearGradient id="badgeBackWaterGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#0369a1" stopOpacity="0.75" />
-                <stop offset="50%" stopColor="#075985" stopOpacity="0.9" />
-                <stop offset="100%" stopColor="#082f49" stopOpacity="1" />
-              </linearGradient>
-
-              <linearGradient id="badgeMidWaterGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.85" />
-                <stop offset="35%" stopColor="#0284c7" stopOpacity="0.92" />
-                <stop offset="100%" stopColor="#0369a1" stopOpacity="0.98" />
-              </linearGradient>
-
-              <linearGradient id="badgeFrontWaterGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.7" />
-                <stop offset="30%" stopColor="#0284c7" stopOpacity="0.5" />
-                <stop offset="100%" stopColor="#0369a1" stopOpacity="0.8" />
-              </linearGradient>
-            </defs>
-
+          <svg viewBox="0 0 104 104" style={crayonLayerStyle}>
             {waterExp > 0 && (
               <>
-                <path d={waterBadgePaths.backPath} fill="url(#badgeBackWaterGrad)" />
-                <path d={waterBadgePaths.midPath} fill="url(#badgeMidWaterGrad)" />
-                <path d={waterBadgePaths.frontPath} fill="url(#badgeFrontWaterGrad)" />
+                <path d={waterBadgePaths.backPath} fill="#2f6fb8" />
+                <path d={waterBadgePaths.midPath} fill="#4a8fd8" fillOpacity="0.9" />
+                <path d={waterBadgePaths.frontPath} fill="#8cc0ec" fillOpacity="0.75" />
               </>
             )}
           </svg>
 
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              borderRadius: '50%',
-              background: 'radial-gradient(circle at 50% 12%, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.05) 38%, rgba(0, 0, 0, 0.55) 100%)',
-              boxShadow: 'inset 0 2px 5px rgba(255, 255, 255, 0.65), inset 0 -3px 10px rgba(0, 0, 0, 0.75)',
-              pointerEvents: 'none',
-              zIndex: 3,
-            }}
+          <CrayonRing
+            color={isWaterActive ? '#2f6fb8' : waterExp >= 99 ? '#4a8fd8' : CRAYON_IDLE}
+            strong={isWaterActive || waterExp >= 99}
           />
 
           <svg
@@ -1674,92 +1796,57 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
             height="44"
             viewBox="0 0 24 24"
             fill="none"
-            stroke={isWaterActive || waterExp >= 99 ? '#ffffff' : '#94a3b8'}
-            strokeWidth="2.2"
+            stroke={isWaterActive || waterExp >= 99 ? CRAYON_PAPER : CRAYON_IDLE}
+            strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
             style={{
               position: 'relative',
               zIndex: 4,
-              filter: isWaterActive || waterExp >= 99
-                ? 'drop-shadow(0 0 10px rgba(56, 189, 248, 0.9))'
-                : 'none',
-              transition: 'all 0.3s ease',
+              filter: 'url(#crayon-texture)',
+              transition: 'stroke 0.3s ease',
             }}
           >
             <path
               d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"
-              fill={isWaterActive || waterExp >= 99 ? '#38bdf8' : 'none'}
+              fill={isWaterActive || waterExp >= 99 ? '#cfe4f7' : 'none'}
               fillOpacity={waterExp / 100}
             />
           </svg>
         </motion.button>
         <span className="resource-name">물</span>
-        <span className="resource-amount">{isWaterActive ? '사용 중' : `${Math.round(waterExp)}%`}</span>
+        <span className="resource-amount">{badgeAmount('water')}</span>
         </div>
 
         {/* 2. [햇빛 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'sun'}>
+        <div className="resource-cell" data-charging={chargingResource === 'sun' || isSunFilling} data-given={given.sun}>
+        {givenStamp('sun')}
         <motion.button
           className="resource-badge" type="button"
-          aria-label={`햇빛 ${Math.round(sunExp)}%, ${isSunActive ? '사용 중, 눌러 중지' : sunExp >= 99 ? '눌러 사용' : '길게 눌러 채우기'}`}
+          aria-label={`햇빛 ${Math.round(sunExp)}%, ${badgeStatus('sun')}`}
+          aria-disabled={given.sun}
           aria-pressed={isSunActive}
-          {...badgeEvents('sun', sunExp, isSunActive)}
+          aria-expanded={openMission === 'sun'}
+          aria-controls="resource-missions"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
           whileHover={{ scale: 1.06, y: -2 }}
           whileTap={{ scale: 0.94 }}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (suppressBadgeClick.current) return;
-            if (isSunActive) { setIsSunActive(false); }
-            else if (sunExp >= 99) setIsSunActive(true);
-          }}
-          style={{
-            position: 'relative',
-            width: '104px',
-            height: '104px',
-            borderRadius: '50%',
-            border: isSunActive ? '3px solid #facc15' : sunExp >= 99 ? '3px solid rgba(250, 204, 21, 0.6)' : '3px solid rgba(255, 255, 255, 0.25)',
-            background: 'radial-gradient(circle at 52px 52px, rgba(15, 23, 42, 0.9), rgba(2, 6, 23, 0.98))',
-            boxShadow: isSunActive
-              ? '0 0 35px rgba(250, 204, 21, 0.9), inset 0 0 18px rgba(250, 204, 21, 0.5)'
-              : sunExp >= 99
-              ? '0 0 20px rgba(250, 204, 21, 0.5)'
-              : '0 8px 24px rgba(0, 0, 0, 0.45)',
-            backdropFilter: 'blur(12px)',
-            cursor: 'pointer',
-            padding: 0,
-            overflow: 'hidden',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-          title="햇빛: 길게 눌러 채우기 · 가득 차면 눌러 사용"
+          onClick={(e) => { e.stopPropagation(); handleBadgeClick('sun'); }}
+          style={crayonBadgeStyle}
+          title="햇빛: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <canvas
             ref={sunCanvasRef}
             width={104}
             height={104}
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: '104px',
-              height: '104px',
-              zIndex: 1,
-              pointerEvents: 'none',
-            }}
+            style={crayonLayerStyle}
           />
 
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              borderRadius: '50%',
-              background: 'radial-gradient(circle at 52px 52px, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 50%, rgba(0, 0, 0, 0.35) 100%)',
-              boxShadow: 'inset 0 2px 5px rgba(255, 255, 255, 0.65), inset 0 -3px 10px rgba(0, 0, 0, 0.75)',
-              pointerEvents: 'none',
-              zIndex: 3,
-            }}
+          <CrayonRing
+            color={isSunActive ? '#e8892b' : sunExp >= 99 ? '#f0a83a' : CRAYON_IDLE}
+            strong={isSunActive || sunExp >= 99}
           />
 
           <svg
@@ -1767,8 +1854,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
             height="48"
             viewBox="0 0 24 24"
             fill="none"
-            stroke={sunExp > 20 ? '#fef08a' : '#94a3b8'}
-            strokeWidth="2.2"
+            stroke={sunExp > 20 ? '#c9661c' : CRAYON_IDLE}
+            strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
             style={{
@@ -1777,7 +1864,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
               left: '28px',
               zIndex: 4,
               opacity: Math.max(0, 1 - sunExp / 65),
-              filter: sunExp > 15 ? 'drop-shadow(0 0 10px rgba(251, 191, 36, 0.85))' : 'none',
+              filter: 'url(#crayon-texture)',
               transition: 'stroke 0.2s ease, opacity 0.2s ease',
               pointerEvents: 'none',
             }}
@@ -1794,68 +1881,38 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
           </svg>
         </motion.button>
         <span className="resource-name">햇빛</span>
-        <span className="resource-amount">{isSunActive ? '사용 중' : `${Math.round(sunExp)}%`}</span>
+        <span className="resource-amount">{badgeAmount('sun')}</span>
         </div>
 
         {/* 3. [바람 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'air'}>
+        <div className="resource-cell" data-charging={chargingResource === 'air' || isAirFilling} data-given={given.air}>
+        {givenStamp('air')}
         <motion.button
           className="resource-badge" type="button"
-          aria-label={`공기 ${Math.round(lifeExp)}%, ${isWindActive ? '사용 중, 눌러 중지' : lifeExp >= 99 ? '눌러 사용' : '길게 눌러 채우기'}`}
+          aria-label={`공기 ${Math.round(lifeExp)}%, ${badgeStatus('air')}`}
+          aria-disabled={given.air}
           aria-pressed={isWindActive}
-          {...badgeEvents('air', lifeExp, isWindActive)}
+          aria-expanded={openMission === 'air'}
+          aria-controls="resource-missions"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
           whileHover={{ scale: 1.06, y: -2 }}
           whileTap={{ scale: 0.94 }}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (suppressBadgeClick.current) return;
-            if (isWindActive) { setIsWindActive(false); }
-            else if (lifeExp >= 99) setIsWindActive(true);
-          }}
-          style={{
-            position: 'relative',
-            width: '104px',
-            height: '104px',
-            borderRadius: '50%',
-            border: isWindActive ? '3px solid #34d399' : lifeExp >= 99 ? '3px solid rgba(52, 211, 153, 0.6)' : '3px solid rgba(255, 255, 255, 0.25)',
-            background: 'radial-gradient(circle at 50% 30%, rgba(20, 24, 23, 0.85), rgba(6, 12, 10, 0.98))',
-            boxShadow: isWindActive
-              ? '0 0 35px rgba(52, 211, 153, 0.9), inset 0 0 18px rgba(255, 255, 255, 0.4)'
-              : lifeExp >= 99
-              ? '0 0 20px rgba(52, 211, 153, 0.5)'
-              : '0 8px 24px rgba(0, 0, 0, 0.45)',
-            backdropFilter: 'blur(12px)',
-            cursor: 'pointer',
-            padding: 0,
-            overflow: 'hidden',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-          title="공기: 길게 눌러 채우기 · 가득 차면 눌러 사용"
+          onClick={(e) => { e.stopPropagation(); handleBadgeClick('air'); }}
+          style={crayonBadgeStyle}
+          title="공기: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <canvas
             ref={balloonCanvasRef}
             width={104}
             height={104}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              zIndex: 1,
-              pointerEvents: 'none',
-            }}
+            style={crayonLayerStyle}
           />
 
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              borderRadius: '50%',
-              background: 'radial-gradient(circle at 45% 15%, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.04) 40%, rgba(0, 0, 0, 0.5) 100%)',
-              boxShadow: 'inset 0 2px 5px rgba(255, 255, 255, 0.65), inset 0 -3px 10px rgba(0, 0, 0, 0.75)',
-              pointerEvents: 'none',
-              zIndex: 3,
-            }}
+          <CrayonRing
+            color={isWindActive ? '#3f8f5a' : lifeExp >= 99 ? '#5fae6f' : CRAYON_IDLE}
+            strong={isWindActive || lifeExp >= 99}
           />
 
           <svg
@@ -1863,15 +1920,15 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
             height="44"
             viewBox="0 0 24 24"
             fill="none"
-            stroke={lifeExp > 15 ? '#ffffff' : '#94a3b8'}
-            strokeWidth="2.2"
+            stroke={lifeExp > 50 ? '#2f6b43' : CRAYON_IDLE}
+            strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
             style={{
               position: 'relative',
               zIndex: 4,
               opacity: Math.max(0.2, 1 - (lifeExp / 85)),
-              filter: isWindActive || lifeExp > 15 ? 'drop-shadow(0 0 10px rgba(52, 211, 153, 0.9))' : 'none',
+              filter: 'url(#crayon-texture)',
               transition: 'stroke 0.3s ease, opacity 0.3s ease',
             }}
           >
@@ -1881,68 +1938,38 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
           </svg>
         </motion.button>
         <span className="resource-name">공기</span>
-        <span className="resource-amount">{isWindActive ? '사용 중' : `${Math.round(lifeExp)}%`}</span>
+        <span className="resource-amount">{badgeAmount('air')}</span>
         </div>
 
         {/* 4. [흙 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'soil'}>
+        <div className="resource-cell" data-charging={chargingResource === 'soil' || isSoilFilling} data-given={given.soil}>
+        {givenStamp('soil')}
         <motion.button
           className="resource-badge" type="button"
-          aria-label={`흙 ${Math.round(soilExp)}%, ${isSoilActive ? '사용 중, 눌러 중지' : soilExp >= 99 ? '눌러 사용' : '길게 눌러 채우기'}`}
+          aria-label={`흙 ${Math.round(soilExp)}%, ${badgeStatus('soil')}`}
+          aria-disabled={given.soil}
           aria-pressed={isSoilActive}
-          {...badgeEvents('soil', soilExp, isSoilActive)}
+          aria-expanded={openMission === 'soil'}
+          aria-controls="resource-missions"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
           whileHover={{ scale: 1.06, y: -2 }}
           whileTap={{ scale: 0.94 }}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (suppressBadgeClick.current) return;
-            if (isSoilActive) { setIsSoilActive(false); }
-            else if (soilExp >= 99) setIsSoilActive(true);
-          }}
-          style={{
-            position: 'relative',
-            width: '104px',
-            height: '104px',
-            borderRadius: '50%',
-            border: isSoilActive ? '3px solid #d97706' : soilExp >= 99 ? '3px solid rgba(217, 119, 6, 0.6)' : '3px solid rgba(255, 255, 255, 0.25)',
-            background: 'radial-gradient(circle at 50% 25%, rgba(28, 25, 23, 0.85), rgba(12, 10, 9, 0.98))',
-            boxShadow: isSoilActive
-              ? '0 0 35px rgba(217, 119, 6, 0.9), inset 0 0 18px rgba(217, 119, 6, 0.5)'
-              : soilExp >= 99
-              ? '0 0 20px rgba(217, 119, 6, 0.5)'
-              : '0 8px 24px rgba(0, 0, 0, 0.45)',
-            backdropFilter: 'blur(12px)',
-            cursor: 'pointer',
-            padding: 0,
-            overflow: 'hidden',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-          title="흙: 길게 눌러 채우기 · 가득 차면 눌러 사용"
+          onClick={(e) => { e.stopPropagation(); handleBadgeClick('soil'); }}
+          style={crayonBadgeStyle}
+          title="흙: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <canvas
             ref={soilCanvasRef}
             width={104}
             height={104}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              zIndex: 1,
-              pointerEvents: 'none',
-            }}
+            style={crayonLayerStyle}
           />
 
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              borderRadius: '50%',
-              background: 'radial-gradient(circle at 50% 12%, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.05) 38%, rgba(0, 0, 0, 0.55) 100%)',
-              boxShadow: 'inset 0 2px 5px rgba(255, 255, 255, 0.65), inset 0 -3px 10px rgba(0, 0, 0, 0.75)',
-              pointerEvents: 'none',
-              zIndex: 3,
-            }}
+          <CrayonRing
+            color={isSoilActive ? '#7a4d2c' : soilExp >= 99 ? '#9a6638' : CRAYON_IDLE}
+            strong={isSoilActive || soilExp >= 99}
           />
 
           <svg
@@ -1950,36 +1977,101 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
             height="44"
             viewBox="0 0 24 24"
             fill="none"
-            stroke={soilExp > 15 ? '#ffffff' : '#e2e8f0'}
-            strokeWidth="2.2"
+            stroke={soilExp > 55 ? CRAYON_PAPER : '#6f9a4f'}
+            strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
             style={{
               position: 'relative',
               zIndex: 4,
-              filter: soilExp > 15 ? 'drop-shadow(0 0 10px rgba(245, 158, 11, 0.85))' : 'drop-shadow(0 0 8px rgba(255, 255, 255, 0.4))',
-              transition: 'all 0.3s ease',
+              filter: 'url(#crayon-texture)',
+              transition: 'stroke 0.3s ease',
             }}
           >
             <path
               d="M12 10a6 6 0 0 0-6-6H3v3a6 6 0 0 0 6 6h3"
-              fill={soilExp > 15 ? '#fef3c7' : 'none'}
+              fill={soilExp > 15 ? '#b7d98a' : 'none'}
               fillOpacity={Math.max(0, (soilExp - 15) / 220)}
             />
             <path
               d="M12 14a6 6 0 0 1 6-6h3v3a6 6 0 0 1-6 6h-3"
-              fill={soilExp > 15 ? '#fef3c7' : 'none'}
+              fill={soilExp > 15 ? '#b7d98a' : 'none'}
               fillOpacity={Math.max(0, (soilExp - 15) / 220)}
             />
             <path d="M12 22V10" />
           </svg>
         </motion.button>
         <span className="resource-name">흙</span>
-        <span className="resource-amount">{isSoilActive ? '사용 중' : `${Math.round(soilExp)}%`}</span>
+        <span className="resource-amount">{badgeAmount('soil')}</span>
         </div>
       </div>
 
-      <p className="care-note">오늘은 꽃과 천천히 가까워져 볼까요?</p>
+      {/* 미션 패널: 뱃지가 가려지지 않도록 뱃지 아래로 펼친다 */}
+      <AnimatePresence initial={false} mode="wait">
+        {openMission && (() => {
+          const { name, column, accent, soft, line, items } = RESOURCE_MISSIONS[openMission];
+          const { filling, exp } = missionFill[openMission];
+          const done = doneMissions[openMission];
+          return (
+            <motion.section
+              key={openMission}
+              id="resource-missions"
+              className="mission-panel"
+              aria-label={`${name} 미션`}
+              style={{ '--accent': accent, '--soft': soft, '--line': line, '--arrow-left': `${12.5 + column * 25}%` }}
+              initial={{ opacity: 0, height: 0, y: -6 }}
+              animate={{ opacity: 1, height: 'auto', y: 0 }}
+              exit={{ opacity: 0, height: 0, y: -6 }}
+              transition={{ duration: 0.25, ease: 'easeOut' }}
+              onAnimationComplete={(def) => {
+                if (def.opacity === 1) document.getElementById('resource-missions')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+              }}
+            >
+              <div className="mission-card">
+                <div className="mission-head">
+                  <h3>{name} 미션</h3>
+                  <span className="mission-progress">{done.length}/{items.length}</span>
+                  <button type="button" className="mission-close" aria-label={`${name} 미션 닫기`}
+                    onClick={() => setOpenMission(null)}>×</button>
+                </div>
+                <ul className="mission-list">
+                  {items.map(({ id, label }) => {
+                    const isDone = done.includes(id);
+                    return (
+                      <li key={id}>
+                        <label className="mission-item" data-done={isDone}>
+                          <input type="checkbox" checked={isDone} onChange={() => toggleMission(openMission, id)} />
+                          <svg className="mission-check" viewBox="0 0 28 28" aria-hidden="true">
+                            <rect x="3" y="3" width="22" height="22" rx="6"
+                              fill={isDone ? soft : 'none'}
+                              stroke={isDone ? accent : CRAYON_IDLE} strokeWidth="2.4" />
+                            <motion.path d="M8 14.5l4 4 8-9" fill="none" stroke={accent}
+                              strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+                              initial={false}
+                              animate={{ pathLength: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
+                              transition={{ duration: 0.35, ease: 'easeOut' }} />
+                          </svg>
+                          <span className="mission-label">{label}</span>
+                          <span className="mission-reward">{name} +1</span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mission-hint" role="status">
+                  {exp >= 99
+                    ? `${withJosa(name, '이', '가')} 가득 찼어요! ${name} 뱃지를 눌러 꽃에게 ${withJosa(name, '을', '를')} 주세요`
+                    : filling
+                    ? `${withJosa(name, '이', '가')} 차오르고 있어요…`
+                    : `미션을 하나 완수할 때마다 ${withJosa(name, '이', '가')} 한 칸씩 차올라요`}
+                </p>
+              </div>
+            </motion.section>
+          );
+        })()}
+      </AnimatePresence>
+
+      <p className="care-note" hidden={!!openMission}>오늘은 꽃과 천천히 가까워져 볼까요?</p>
       </footer>
     </main>
   );

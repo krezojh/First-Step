@@ -4,7 +4,6 @@ import './tabs.css';
 
 const TABS = [ ['flower', '꽃'], ['missions', '미션'], ['journal', '기록'], ['me', '나'] ];
 const STAGES = ['씨앗', '새싹', '성장', '꽃봉오리', '개화'];
-const GARDEN_STAGES = [1, 3, 4];
 const MISSIONS = [
   { id: 'color', art: 'palette', title: '내 꽃의 색을 찾아보세요', description: '당신의 꽃은 어떤 색으로 피어날까요?', reward: '나만의 꽃 색상', instruction: '주변에서 마음에 드는 색 하나를 찾아보세요. 옷, 책, 컵처럼 가까이 있는 물건도 좋아요.' },
   { id: 'sun', art: 'sun', title: '햇빛이 드는 곳을 찾아보세요', description: '내가 있는 곳에서 천천히 둘러봐요.', reward: '햇빛 +1', instruction: '창가나 바닥에 내려앉은 햇빛을 찾아보세요. 밖에 나가지 않아도 괜찮아요.' },
@@ -165,7 +164,7 @@ export default function TabApp() {
   const firstDay = new Date(startedAt);
   const calendarDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   const days = Math.max(1, Math.floor((calendarDay(today) - calendarDay(firstDay)) / 86400000) + 1);
-  const stage = GARDEN_STAGES[gardenStage] ?? 1;
+  const stage = gardenStage;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     <div className="fs-content" ref={pageRef}>
       <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} /></div></Activity>
