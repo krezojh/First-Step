@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import './App.css';
+import WaterPhotoMission from './WaterPhotoMission.jsx';
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
@@ -299,6 +300,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
 
   // [미션]
   const [openMission, setOpenMission] = useState(null);
+  const [waterPhotoOpen, setWaterPhotoOpen] = useState(false);
   const [doneMissions, setDoneMissions] = useState(EMPTY_MISSIONS);
   const missionFill = {
     water: { pending: pendingWaterRef, setFilling: setIsWaterFilling, filling: isWaterFilling, exp: waterExp },
@@ -1106,53 +1108,60 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     return () => cancelAnimationFrame(animId);
   }, [isSoilActive]);
 
-  // 키보드 리스너
+  // 키보드 리스너 (개발용 단축키)
+  // W 물 · L 햇빛 · R 공기 · S 흙: 미션·공급 과정 없이 그 원소를 바로 '이번 단계에 줬음'으로 처리
+  // G: 다음 단계로
   useEffect(() => {
+    const SUPPLY_KEYS = { w: 'water', 'ㅈ': 'water', l: 'sun', 'ㅣ': 'sun', r: 'air', 'ㄱ': 'air', s: 'soil', 'ㄴ': 'soil' };
+
+    const completeSupply = (kind) => {
+      if (kind === 'water') {
+        setIsWaterActive(false);
+        setIsMouseDown(false);
+        setWaterExp(0);
+        pendingWaterRef.current = 0;
+        setIsWaterFilling(false);
+      } else if (kind === 'sun') {
+        setIsSunActive(false);
+        sunAmountRef.current = 0;
+        setSunExp(0);
+        pendingSunRef.current = 0;
+        setIsSunFilling(false);
+      } else if (kind === 'air') {
+        setIsWindActive(false);
+        airAmountRef.current = 0;
+        setLifeExp(0);
+        pendingAirRef.current = 0;
+        setIsAirFilling(false);
+      } else if (kind === 'soil') {
+        setIsSoilActive(false);
+        soilTerrainCols.current.fill(0);
+        soilParticles.current = [];
+        setSoilExp(0);
+        pendingSoilRef.current = 0;
+        setIsSoilFilling(false);
+      }
+      setOpenMission((open) => (open === kind ? null : open));
+      setDoneMissions((prev) => ({ ...prev, [kind]: [] }));
+      setSupplying((prev) => ({ ...prev, [kind]: false }));
+      setGiven((prev) => ({ ...prev, [kind]: true }));
+    };
+
     const handleKeyDown = (e) => {
-      if (e.repeat || e.target.closest('button, input, textarea, select')) return;
-      if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') {
+      if (e.repeat || document.querySelector('dialog[open]') || e.target.closest?.('button, input, textarea, select')) return;
+      const key = e.key.toLowerCase();
+      if (SUPPLY_KEYS[key]) {
         e.preventDefault();
-        isBlowingUpdraftRef.current = true;
-      } else if (e.key === 'w' || e.key === 'W' || e.key === 'ㅈ') {
-        e.preventDefault();
-        isChargingWaterRef.current = true;
-        setIsWaterChargingState(true);
-      } else if (e.key === 'l' || e.key === 'L' || e.key === 'ㅣ') {
-        e.preventDefault();
-        isChargingSunRef.current = true;
-      } else if (e.key === 's' || e.key === 'S' || e.key === 'ㄴ') {
-        e.preventDefault();
-        isChargingSoilRef.current = true;
-      } else if (e.key === 'g' || e.key === 'G' || e.key === 'ㅎ') {
+        completeSupply(SUPPLY_KEYS[key]);
+      } else if (key === 'g' || key === 'ㅎ') {
         e.preventDefault();
         goToStage((stageRef.current + 1) % STAGE_NAMES.length);
         setGiven(EMPTY_FLAGS);
       }
     };
 
-    const handleKeyUp = (e) => {
-      if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') {
-        e.preventDefault();
-        isBlowingUpdraftRef.current = false;
-      } else if (e.key === 'w' || e.key === 'W' || e.key === 'ㅈ') {
-        e.preventDefault();
-        isChargingWaterRef.current = false;
-        setIsWaterChargingState(false);
-      } else if (e.key === 'l' || e.key === 'L' || e.key === 'ㅣ') {
-        e.preventDefault();
-        isChargingSunRef.current = false;
-      } else if (e.key === 's' || e.key === 'S' || e.key === 'ㄴ') {
-        e.preventDefault();
-        isChargingSoilRef.current = false;
-      }
-    };
-
     window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
   const weights = useMemo(() => {
@@ -1327,7 +1336,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
         style={{
           position: 'absolute',
           inset: 0,
-          backgroundImage: `url(${BASE_URL}gardenr2.png)`,
+          backgroundImage: `url(${BASE_URL}gardend2.png)`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',
@@ -2040,7 +2049,11 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
                     return (
                       <li key={id}>
                         <label className="mission-item" data-done={isDone}>
-                          <input type="checkbox" checked={isDone} onChange={() => toggleMission(openMission, id)} />
+                          <input type="checkbox" checked={isDone} disabled={openMission === 'water' && id === 'drink' && isDone}
+                            onChange={() => {
+                              if (openMission === 'water' && id === 'drink') setWaterPhotoOpen(true);
+                              else toggleMission(openMission, id);
+                            }} />
                           <svg className="mission-check" viewBox="0 0 28 28" aria-hidden="true">
                             <rect x="3" y="3" width="22" height="22" rx="6"
                               fill={isDone ? soft : 'none'}
@@ -2073,6 +2086,12 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
 
       <p className="care-note" hidden={!!openMission}>오늘은 꽃과 천천히 가까워져 볼까요?</p>
       </footer>
+      {waterPhotoOpen && <WaterPhotoMission
+        onClose={() => setWaterPhotoOpen(false)}
+        onComplete={() => {
+          if (!doneMissions.water.includes('drink')) toggleMission('water', 'drink');
+          setWaterPhotoOpen(false);
+        }} />}
     </main>
   );
 }

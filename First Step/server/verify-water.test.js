@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { getAISettings, judgeWater, waterMiddleware } from './verify-water.js';
+
+const image = 'data:image/jpeg;base64,/9j/AA==';
+const response = verdict => ({ ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ verdict }) }] }] }) });
+
+test('detects OpenRouter keys in the existing setting without sending them to OpenAI', () => {
+  assert.deepEqual(getAISettings({ OPENAI_API_KEY: 'sk-or-v1-test', OPENAI_VISION_MODEL: 'gpt-4.1-mini' }), {
+    apiKey: 'sk-or-v1-test', provider: 'openrouter', model: 'openai/gpt-4.1-mini',
+  });
+  assert.equal(getAISettings({ OPENAI_API_KEY: 'sk-proj-test' }).provider, 'openai');
+});
+
+test('OpenRouter sends image with strict schema only to the approved OpenAI provider', async () => {
+  const result = await judgeWater(image, { apiKey: 'sk-or-v1-test', provider: 'openrouter', fetchImpl: async (url, options) => {
+    assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+    const body = JSON.parse(options.body);
+    assert.equal(body.model, 'openai/gpt-4.1-mini');
+    assert.deepEqual(body.provider.only, ['openai']);
+    assert.equal(body.provider.allow_fallbacks, false);
+    assert.equal(body.messages[1].content[1].image_url.url, image);
+    assert.equal(body.response_format.json_schema.strict, true);
+    return { ok: true, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: '{"verdict":"accepted"}' } }] }) };
+  } });
+  assert.deepEqual(result, { verdict: 'accepted' });
+  await assert.rejects(judgeWater(image, { apiKey: 'test', provider: 'openrouter', model: 'another/model' }), e => e.code === 'configuration');
+});
+
+test('OpenRouter rejects invalid or truncated responses', async () => {
+  for (const data of [{ error: {} }, { choices: [{ finish_reason: 'length' }] }, { choices: [{ finish_reason: 'stop', message: { content: 'invalid' } }] }]) {
+    await assert.rejects(judgeWater(image, { apiKey: 'test', provider: 'openrouter', fetchImpl: async () => ({ ok: true, json: async () => data }) }));
+  }
+});
+
+for (const verdict of ['accepted', 'retry', 'uncertain']) {
+  test(`keeps AI verdict ${verdict} and sends image securely`, async () => {
+    const result = await judgeWater(image, { apiKey: 'test-secret', fetchImpl: async (url, options) => {
+      assert.equal(url, 'https://api.openai.com/v1/responses');
+      assert.equal(options.headers.Authorization, 'Bearer test-secret');
+      const body = JSON.parse(options.body);
+      assert.equal(body.store, false);
+      assert.equal(body.input[0].content[1].image_url, image);
+      assert.equal(body.text.format.strict, true);
+      return response(verdict);
+    } });
+    assert.deepEqual(result, { verdict });
+  });
+}
+
+test('rejects malformed, refused, incomplete and failed AI results', async () => {
+  for (const reply of [response('wrong'), { ok: false }, { ok: true, json: async () => ({ status: 'incomplete' }) },
+    { ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'refusal', refusal: 'No' }] }] }) }]) {
+    await assert.rejects(judgeWater(image, { apiKey: 'test', fetchImpl: async () => reply }));
+  }
+});
+
+test('service failures are distinguished without exposing raw responses', async () => {
+  for (const [status, code] of [[401, 'authentication'], [403, 'permission'], [402, 'credits'], [429, 'rate_limit'], [400, 'configuration'], [404, 'configuration'], [500, 'upstream']]) {
+    await assert.rejects(judgeWater(image, { apiKey: 'test-secret', fetchImpl: async () => ({ ok: false, status }) }), error => error.code === code);
+  }
+  await withServer({ apiKey: 'test-secret', fetchImpl: async () => ({ ok: false, status: 401 }) }, async base => {
+    const res = await fetch(`${base}/api/verify-water`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
+    const text = await res.text();
+    assert.equal(JSON.parse(text).code, 'authentication');
+    assert.ok(!text.includes('test-secret'));
+  });
+});
+
+async function withServer(settings, run) {
+  const middleware = waterMiddleware(settings);
+  const server = createServer((req, res) => middleware(req, res, () => { res.writeHead(404); res.end(); }));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try { await run(`http://127.0.0.1:${server.address().port}`); }
+  finally { await new Promise(resolve => server.close(resolve)); }
+}
+
+test('HTTP endpoint handles missing key, invalid image, wrong origin, oversized body and valid photo', async () => {
+  await withServer({}, async base => {
+    const res = await fetch(`${base}/api/verify-water`, { method: 'POST' });
+    assert.equal(res.status, 503);
+  });
+  let calls = 0;
+  await withServer({ apiKey: 'test', fetchImpl: async () => { calls++; return response('accepted'); } }, async base => {
+    const post = (body, headers = {}) => fetch(`${base}/api/verify-water`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body });
+    assert.equal((await post(JSON.stringify({ image: 'data:image/jpeg;base64,YWJjZA==' }))).status, 400);
+    assert.equal((await post('invalid json')).status, 400);
+    assert.equal((await post(JSON.stringify({ image }), { Origin: 'http://untrusted.example' })).status, 403);
+    assert.equal((await post(JSON.stringify({ image: 'a'.repeat(3 * 1024 * 1024) }))).status, 413);
+    const res = await post(JSON.stringify({ image }));
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { verdict: 'accepted' });
+    assert.equal(calls, 1);
+  });
+});
