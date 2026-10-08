@@ -1,9 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { getAISettings, judgeWater, waterMiddleware } from './verify-water.js';
+import { getAISettings, judgePhoto, judgeWater, waterMiddleware } from './verify-water.js';
 
 const image = 'data:image/jpeg;base64,/9j/AA==';
+
+for (const [missionId, title, cue] of [
+  ['drink', '물 마시기', 'drinking water'], ['brush', '양치하기', 'toothbrush'],
+  ['curtain', '커튼 열기', 'opened curtains'], ['lamp', '전등 켜기', 'emitting light'],
+  ['rain', '비 오는 날', 'weather news'], ['temperature', '오늘 기온 확인', 'air temperature'],
+  ['song', '노래 듣기', 'active playback'],
+]) {
+  test(`photo endpoint verifies ${missionId} with its own criteria`, async () => {
+    await withServer({ apiKey: 'test', provider: 'openrouter', fetchImpl: async (url, options) => {
+      const body = JSON.parse(options.body);
+      assert.ok(body.messages[0].content.includes(cue));
+      assert.ok(body.messages[1].content[0].text.includes(title));
+      return { ok: true, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: '{"verdict":"accepted"}' } }] }) };
+    } }, async base => {
+      const res = await fetch(`${base}/api/verify-photo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image, missionId }) });
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { verdict: 'accepted' });
+    });
+  });
+}
+
+test('unsupported missions are rejected before an AI request', async () => {
+  const settings = { apiKey: 'test', fetchImpl: async () => { assert.fail('AI must not be called'); } };
+  await assert.rejects(judgePhoto(image, 'unknown', settings), e => e.code === 'invalid_mission');
+  await withServer(settings, async base => {
+    for (const missionId of ['unknown', '__proto__', null]) {
+      const res = await fetch(`${base}/api/verify-photo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image, missionId }) });
+      assert.equal(res.status, 400);
+    }
+  });
+});
 const response = verdict => ({ ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ verdict }) }] }] }) });
 
 test('detects OpenRouter keys in the existing setting without sending them to OpenAI', () => {

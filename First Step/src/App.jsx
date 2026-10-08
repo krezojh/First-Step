@@ -1,7 +1,12 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import './App.css';
-import WaterPhotoMission from './WaterPhotoMission.jsx';
+import PhotoMission from './PhotoMission.jsx';
+import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
+import MeditationMission from './MeditationMission.jsx';
+import ResourceIcon from './ResourceIcon.jsx';
+import { createMissionRecord } from '../shared/missionHistory.js';
+import { RESOURCE_THEMES } from '../shared/resourceThemes.js';
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
@@ -163,7 +168,7 @@ const TRICKLE_DROPS = [
 // column: 뱃지 그리드에서의 칸 위치 (말풍선 꼬리 위치)
 const RESOURCE_MISSIONS = {
   water: {
-    name: '물', column: 0, accent: '#2f6fb8', soft: '#cfe4f7', line: '#a8c8e8',
+    name: '물', column: 0, ...RESOURCE_THEMES.water,
     items: [
       { id: 'drink', label: '물 마시기' },
       { id: 'brush', label: '양치하기' },
@@ -171,7 +176,7 @@ const RESOURCE_MISSIONS = {
     ],
   },
   sun: {
-    name: '햇빛', column: 1, accent: '#d9791f', soft: '#fde6b0', line: '#f0c98a',
+    name: '햇빛', column: 1, ...RESOURCE_THEMES.sun,
     items: [
       { id: 'curtain', label: '커튼 열기' },
       { id: 'lamp', label: '전등 켜기' },
@@ -179,7 +184,7 @@ const RESOURCE_MISSIONS = {
     ],
   },
   air: {
-    name: '공기', column: 2, accent: '#3f8f5a', soft: '#d6efd6', line: '#a9d4ae',
+    name: '공기', column: 2, ...RESOURCE_THEMES.air,
     items: [
       { id: 'breathe', label: '심호흡 3번' },
       { id: 'meditate', label: '1분 명상' },
@@ -187,7 +192,7 @@ const RESOURCE_MISSIONS = {
     ],
   },
   soil: {
-    name: '흙', column: 3, accent: '#7a4d2c', soft: '#ecd9c3', line: '#d2b595',
+    name: '흙', column: 3, ...RESOURCE_THEMES.soil,
     items: [
       { id: 'bed', label: '이불 개기' },
       { id: 'copy', label: '문구 따라쓰기' },
@@ -248,7 +253,7 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App({ onStageChange, currentHour, onOpenSettings }) {
+export default function App({ onStageChange, currentHour, onOpenSettings, onMissionComplete }) {
   const [stage, setStage] = useState(0);
   useEffect(() => { onStageChange?.(stage); }, [stage, onStageChange]);
 
@@ -300,7 +305,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
 
   // [미션]
   const [openMission, setOpenMission] = useState(null);
-  const [waterPhotoOpen, setWaterPhotoOpen] = useState(false);
+  const [photoMissionId, setPhotoMissionId] = useState(null);
+  const [meditationOpen, setMeditationOpen] = useState(false);
   const [doneMissions, setDoneMissions] = useState(EMPTY_MISSIONS);
   const missionFill = {
     water: { pending: pendingWaterRef, setFilling: setIsWaterFilling, filling: isWaterFilling, exp: waterExp },
@@ -310,13 +316,17 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   };
 
   // 미션 체크/해제 → 한 칸 몫을 채우거나 덜어낼 양으로 쌓아 두고, 각 뱃지 루프가 조금씩 흘려 넣는다
-  const toggleMission = (kind, id) => {
+  const toggleMission = (kind, id, photo = null) => {
     const willCheck = !doneMissions[kind].includes(id);
     setDoneMissions((prev) => ({
       ...prev,
       [kind]: willCheck ? [...prev[kind], id] : prev[kind].filter((m) => m !== id),
     }));
     const { items } = RESOURCE_MISSIONS[kind];
+    if (willCheck) onMissionComplete?.(createMissionRecord({
+      missionId: id, kind, title: items.find(item => item.id === id).label, photo,
+      method: photo ? 'photo' : id === 'meditate' ? 'timer' : 'manual',
+    }));
     const share = 100 / items.length;
     const { pending, exp } = missionFill[kind];
     if (willCheck && doneMissions[kind].length + 1 === items.length) {
@@ -343,6 +353,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
   const flowerRef = useRef(null);
   const sceneRef = useRef(null);
   const [flowerScale, setFlowerScale] = useState(1);
+  const [flowerAnchor, setFlowerAnchor] = useState({ left: '50%', bottom: 0 });
   const [chargingResource, setChargingResource] = useState(null);
   const pourPointer = useRef(null);
 
@@ -374,6 +385,13 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       setFlowerScale(Math.min(1, (width - 32) / 300, (height - 40) / 420));
+      // gardenc.png is centered with cover: its planting hole center is (875, 642).
+      // Map that image point into the scene before anchoring every flower frame.
+      const backgroundScale = Math.max(width / 1731, height / 908);
+      setFlowerAnchor({
+        left: width / 2 + (875 - 1731 / 2) * backgroundScale,
+        bottom: height / 2 - (642 - 908 / 2) * backgroundScale,
+      });
     });
     observer.observe(sceneRef.current);
     return () => observer.disconnect();
@@ -1336,7 +1354,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
         style={{
           position: 'absolute',
           inset: 0,
-          backgroundImage: `url(${BASE_URL}gardend2.png)`,
+          backgroundImage: `url(${BASE_URL}gardenc.png)`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',
@@ -1389,8 +1407,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
       <div
         style={{
           position: 'absolute',
-          bottom: '8%',
-          left: '50%',
+          bottom: flowerAnchor.bottom - PLANT_GROUND * flowerScale,
+          left: flowerAnchor.left,
           transform: `translateX(-50%) scale(${flowerScale})`,
           transformOrigin: 'bottom center',
           width: '300px',
@@ -2049,9 +2067,10 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
                     return (
                       <li key={id}>
                         <label className="mission-item" data-done={isDone}>
-                          <input type="checkbox" checked={isDone} disabled={openMission === 'water' && id === 'drink' && isDone}
+                          <input type="checkbox" checked={isDone} disabled={(PHOTO_MISSIONS[id]?.kind === openMission || (openMission === 'air' && id === 'meditate')) && isDone}
                             onChange={() => {
-                              if (openMission === 'water' && id === 'drink') setWaterPhotoOpen(true);
+                              if (PHOTO_MISSIONS[id]?.kind === openMission) setPhotoMissionId(id);
+                              else if (openMission === 'air' && id === 'meditate') setMeditationOpen(true);
                               else toggleMission(openMission, id);
                             }} />
                           <svg className="mission-check" viewBox="0 0 28 28" aria-hidden="true">
@@ -2065,7 +2084,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
                               transition={{ duration: 0.35, ease: 'easeOut' }} />
                           </svg>
                           <span className="mission-label">{label}</span>
-                          <span className="mission-reward">{name} +1</span>
+                          <span className="mission-reward" role="img" aria-label={`${name} 1개 보상`}><ResourceIcon kind={openMission} /></span>
                         </label>
                       </li>
                     );
@@ -2086,11 +2105,18 @@ export default function App({ onStageChange, currentHour, onOpenSettings }) {
 
       <p className="care-note" hidden={!!openMission}>오늘은 꽃과 천천히 가까워져 볼까요?</p>
       </footer>
-      {waterPhotoOpen && <WaterPhotoMission
-        onClose={() => setWaterPhotoOpen(false)}
+      {photoMissionId && <PhotoMission key={photoMissionId} missionId={photoMissionId}
+        onClose={() => setPhotoMissionId(null)}
+        onComplete={(photo) => {
+          const kind = PHOTO_MISSIONS[photoMissionId].kind;
+          if (!doneMissions[kind].includes(photoMissionId)) toggleMission(kind, photoMissionId, photo);
+          setPhotoMissionId(null);
+        }} />}
+      {meditationOpen && <MeditationMission
+        onClose={() => setMeditationOpen(false)}
         onComplete={() => {
-          if (!doneMissions.water.includes('drink')) toggleMission('water', 'drink');
-          setWaterPhotoOpen(false);
+          if (!doneMissions.air.includes('meditate')) toggleMission('air', 'meditate');
+          setMeditationOpen(false);
         }} />}
     </main>
   );

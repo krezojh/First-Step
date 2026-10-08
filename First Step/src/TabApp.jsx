@@ -1,6 +1,8 @@
 import { Activity, useEffect, useRef, useState } from 'react';
 import App from './App.jsx';
 import './tabs.css';
+import useMissionHistory from './useMissionHistory.js';
+import MissionHistory from './MissionHistory.jsx';
 
 const TABS = [ ['flower', '꽃'], ['missions', '미션'], ['journal', '기록'], ['me', '나'] ];
 const STAGES = ['씨앗', '새싹', '성장', '꽃봉오리', '개화'];
@@ -101,11 +103,12 @@ function Missions() {
   </>;
 }
 
-function Journal({ startedAt, days, stage }) {
+function Journal({ startedAt, days, stage, history }) {
   const date = new Date(startedAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
   return <><Brand /><div className="fs-page-body">
     <h1>함께 쌓은 기억</h1><p className="fs-subtitle">작은 발견도, 쉬어간 날도 우리의 이야기.</p>
-    <div className="fs-stats"><div><span>함께한 날</span><strong>{days}<small>일</small></strong></div><div><span>완료한 미션</span><strong>0<small>개</small></strong></div></div>
+    <div className="fs-stats"><div><span>함께한 날</span><strong>{days}<small>일</small></strong></div><div><span>완료한 미션</span><strong>{history.records.length}<small>개</small></strong></div></div>
+    <MissionHistory records={history.records} loading={history.loading} error={history.error} retrying={history.retrying} onRetry={history.retry} />
     <section className="fs-growth" aria-labelledby="growth-title"><h2 id="growth-title">우리의 성장 이야기</h2><ol>{STAGES.map((label, i) => <li key={label} className={i === stage ? 'is-current' : ''} aria-current={i === stage ? 'step' : undefined}><Art kind={`stage-${i}`} /><span>{label}</span>{i === stage && <span className="fs-sr-only">현재 단계</span>}</li>)}</ol></section>
     <article className="fs-memory-card"><Art kind="seed-memory" /><div><time dateTime={startedAt}>{date}</time><h2>새싹과 처음 만난 날</h2><p>우리의 이야기가 시작됐어요.</p></div></article>
     <p className="fs-handwritten fs-journal-note">다음 페이지에는<br />어떤 발견이 담길까요? <Icon name="leaf" /></p>
@@ -133,12 +136,13 @@ function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPan
         <input type="range" aria-label="정원의 시간" aria-valuetext={`${Math.floor(currentHour)}시 ${Math.floor((currentHour % 1) * 60)}분`} min="0" max="23.99" step="0.05" value={currentHour} onChange={e => setCurrentHour(Number(e.target.value))} />
       </label>}
     </>}
-    {panel === 'about' && <><p><strong>First Step · 0.1</strong></p><p>작은 한 걸음에서 당신의 꽃이 자라기 시작해요.</p><p className="fs-detail-note">현재는 프로토타입이에요. 미션 사진 인증과 보상 지급은 준비 중이며, 함께한 날짜와 글씨 크기 설정은 이 기기에 저장돼요.</p></>}
+    {panel === 'about' && <><p><strong>First Step · 0.1</strong></p><p>작은 한 걸음에서 당신의 꽃이 자라기 시작해요.</p><p className="fs-detail-note">현재는 프로토타입이에요. 꽃 화면의 미션 완료 기록과 인증 사진, 함께한 날짜와 글씨 크기 설정은 이 기기에 저장돼요.</p></>}
   </Dialog>}</>;
 }
 
 export default function TabApp() {
   const [tab, setTab] = useState('flower');
+  const history = useMissionHistory();
   const [profilePanel, setProfilePanel] = useState(null);
   const [useRealTime, setUseRealTime] = useState(true);
   const [currentHour, setCurrentHour] = useState(() => new Date().getHours() + new Date().getMinutes() / 60);
@@ -167,10 +171,10 @@ export default function TabApp() {
   const stage = gardenStage;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     <div className="fs-content" ref={pageRef}>
-      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} /></div></Activity>
+      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} /></div></Activity>
       {tab !== 'flower' && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'missions' && <Missions />}
-        {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} />}
+        {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}
         {tab === 'me' && <Profile days={days} stage={stage} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} />}
       </main>}
     </div>
