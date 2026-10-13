@@ -28,9 +28,10 @@ test('agreement, account and survey advance one durable step at a time', () => {
   assert.equal(getResumeStep(state), 'account');
   assert.equal(state.termsAcceptedAt, now.toISOString());
 
-  state = authenticate(state, { email: ' User@Example.com ', displayName: ' 새싹 ', mode: 'signup', password: 'must-not-save' }, now);
+  state = authenticate(state, { userId: 'user-1', email: ' User@Example.com ', displayName: ' 새싹 ', mode: 'signup', password: 'must-not-save' }, now);
   assert.equal(getResumeStep(state), 'environment');
   assert.equal(state.account.email, 'user@example.com');
+  assert.equal(state.account.userId, 'user-1');
   assert.equal(state.account.displayName, '새싹');
   assert.equal('password' in state.account, false);
 
@@ -72,4 +73,17 @@ test('completed signed-in users resume as complete after storage round trip', ()
   const restored = readOnboardingState(storage);
   assert.equal(restored.step, 'complete');
   assert.deepEqual(restored.environment, ['sunlight', 'plant']);
+});
+
+test('older unscoped browser state is reset instead of being assigned to another account', () => {
+  const legacy = {
+    version: 1,
+    terms: allTerms,
+    termsAcceptedAt: now.toISOString(),
+    account: { email: 'old@example.com', mode: 'signup' },
+    environment: ['window'],
+    completedAt: now.toISOString(),
+  };
+  assert.equal(normalizeOnboardingState(legacy).step, 'terms');
+  assert.equal(normalizeOnboardingState(legacy).account, null);
 });

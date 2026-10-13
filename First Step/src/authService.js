@@ -2,6 +2,7 @@ import { isSupabaseConfigured, supabase } from './supabaseClient.js';
 
 export const CONSENT_DOCUMENT_TYPES = ['service', 'privacy', 'ai'];
 export const CONSENT_VERSION = import.meta.env.VITE_CONSENT_VERSION?.trim() || null;
+export const PROFILE_ONBOARDING_VERSION = 2;
 
 const redirectUrl = () => {
   const configured = import.meta.env.VITE_AUTH_REDIRECT_URL?.trim();
@@ -74,7 +75,7 @@ export async function signOut() {
 export async function loadProfile(userId) {
   const { data, error } = await requireSupabase()
     .from('profiles')
-    .select('display_name, missing_environment, onboarding_completed_at')
+    .select('display_name, missing_environment, onboarding_completed_at, onboarding_version')
     .eq('id', userId)
     .maybeSingle();
   if (error) throw error;
@@ -87,6 +88,7 @@ export async function saveProfile(userId, { displayName, environment, completedA
     display_name: displayName || null,
     missing_environment: environment,
     onboarding_completed_at: completedAt,
+    onboarding_version: PROFILE_ONBOARDING_VERSION,
     updated_at: new Date().toISOString(),
   });
   if (error) throw error;
@@ -103,4 +105,35 @@ export async function saveConsents(userId, acceptedAt) {
   const { error } = await requireSupabase().from('user_consents').upsert(rows);
   if (error) throw error;
   return { skipped: false };
+}
+
+export async function loadMissionRecords(userId) {
+  const { data, error } = await requireSupabase()
+    .from('mission_completions')
+    .select('id, mission_id, kind, title, method, completed_at')
+    .eq('user_id', userId)
+    .order('completed_at', { ascending: false });
+  if (error) throw error;
+  return (data || []).map(row => ({
+    id: row.id,
+    missionId: row.mission_id,
+    kind: row.kind,
+    title: row.title,
+    method: row.method,
+    completedAt: row.completed_at,
+    photo: null,
+  }));
+}
+
+export async function saveMissionRecordForUser(userId, record) {
+  const { error } = await requireSupabase().from('mission_completions').upsert({
+    id: record.id,
+    user_id: userId,
+    mission_id: record.missionId,
+    kind: record.kind,
+    title: record.title,
+    method: record.method,
+    completed_at: record.completedAt,
+  });
+  if (error) throw error;
 }

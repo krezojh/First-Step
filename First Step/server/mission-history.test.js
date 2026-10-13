@@ -29,12 +29,14 @@ test('completion records preserve image and completion time; repeated missions a
   assert.equal(createMissionRecord({ missionId: 'meditate', kind: 'air', title: '1분 명상', method: 'timer' }).photo, null);
 });
 
-test('storage commits record and photo together, deduplicates retries, and reports a transaction abort', async () => {
+test('storage is account-scoped, commits record and photo together, deduplicates retries, and reports a transaction abort', async () => {
   const rows = new Map();
+  const openedDatabases = [];
   let abort = false;
   let closed = 0;
   const previous = globalThis.indexedDB;
-  globalThis.indexedDB = { open() {
+  globalThis.indexedDB = { open(name) {
+    openedDatabases.push(name);
     const request = {};
     const db = { close() { closed++; }, transaction() {
       const transaction = { objectStore() { return {
@@ -61,13 +63,14 @@ test('storage commits record and photo together, deduplicates retries, and repor
   } };
   try {
     const record = createMissionRecord({ missionId: 'drink', kind: 'water', title: '물 마시기', photo, method: 'photo' });
-    await saveMissionRecord(record);
-    await saveMissionRecord(record);
-    assert.deepEqual(await readMissionRecords(), [record]);
+    await saveMissionRecord(record, 'user-1');
+    await saveMissionRecord(record, 'user-1');
+    assert.deepEqual(await readMissionRecords('user-1'), [record]);
     abort = true;
-    await assert.rejects(saveMissionRecord({ ...record, id: 'failed' }), /Quota exceeded/);
+    await assert.rejects(saveMissionRecord({ ...record, id: 'failed' }, 'user-1'), /Quota exceeded/);
     assert.equal(rows.size, 1);
     assert.equal(closed, 4);
+    assert.deepEqual([...new Set(openedDatabases)], ['first-step-mission-history:user-1']);
   } finally { globalThis.indexedDB = previous; }
 });
 

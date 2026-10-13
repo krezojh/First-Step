@@ -22,9 +22,13 @@ export function mergeMissionRecords(...groups) {
     .sort((a, b) => b.completedAt.localeCompare(a.completedAt) || b.id.localeCompare(a.id));
 }
 
-function openHistory() {
+function historyDatabaseName(userId) {
+  return userId ? `${DB_NAME}:${userId}` : DB_NAME;
+}
+
+function openHistory(userId) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(historyDatabaseName(userId), 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -34,8 +38,8 @@ function openHistory() {
 
 // Commit the complete record and image together; never report a request as saved
 // before the transaction has committed (quota errors can occur after put succeeds).
-async function transact(mode, operation) {
-  const db = await openHistory();
+async function transact(userId, mode, operation) {
+  const db = await openHistory(userId);
   try {
     return await new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE, mode);
@@ -47,5 +51,5 @@ async function transact(mode, operation) {
   } finally { db.close(); }
 }
 
-export const readMissionRecords = () => transact('readonly', store => store.getAll());
-export const saveMissionRecord = record => transact('readwrite', store => store.put(record));
+export const readMissionRecords = userId => transact(userId, 'readonly', store => store.getAll());
+export const saveMissionRecord = (record, userId) => transact(userId, 'readwrite', store => store.put(record));

@@ -11,6 +11,7 @@ import {
   authenticate,
   clearPendingVerification,
   completeOnboarding,
+  createOnboardingState,
   getResumeStep,
   readOnboardingState,
   setTerms,
@@ -22,6 +23,7 @@ import {
   getCurrentSession,
   loadProfile,
   onAuthStateChange,
+  PROFILE_ONBOARDING_VERSION,
   resendSignupEmail,
   saveConsents,
   saveProfile,
@@ -112,6 +114,7 @@ function RootApp() {
     if (!session?.user) return { error: '로그인 정보를 확인하지 못했어요.' }
     const user = session.user
     let next = authenticate(baseState, {
+      userId: user.id,
       email: user.email || baseState.pendingEmail || '',
       displayName: displayName || user.user_metadata?.display_name || baseState.account?.displayName || '',
       mode,
@@ -120,15 +123,10 @@ function RootApp() {
     try {
       if (next.termsAcceptedAt) await saveConsents(user.id, next.termsAcceptedAt)
       const profile = await loadProfile(user.id)
-      if (profile?.onboarding_completed_at) {
+      if (profile?.onboarding_completed_at && profile.onboarding_version === PROFILE_ONBOARDING_VERSION) {
         next = completeOnboarding(next, profile.missing_environment || [], new Date(profile.onboarding_completed_at))
-      } else if (baseState.completedAt && Array.isArray(baseState.environment)) {
-        await saveProfile(user.id, {
-          displayName: next.account.displayName,
-          environment: baseState.environment,
-          completedAt: baseState.completedAt,
-        })
-        next = completeOnboarding(next, baseState.environment, new Date(baseState.completedAt))
+      } else {
+        next = { ...next, step: 'environment', environment: null, completedAt: null }
       }
       setOnboarding(next)
       setScreen(next.completedAt ? 'loading' : 'environment')
@@ -225,6 +223,12 @@ function RootApp() {
     return <AccountScreen
       initialAccount={onboarding.account}
       initialMode={onboarding.completedAt ? 'login' : undefined}
+      onModeChange={mode => {
+        if (mode !== 'signup' || !onboarding.completedAt) return true
+        setOnboarding(createOnboardingState())
+        setScreen('terms')
+        return false
+      }}
       onAuthenticated={submitAccount}
       onBack={() => setScreen('terms')}
     />
@@ -267,7 +271,7 @@ function RootApp() {
 
   return (
     <div className="app-enter">
-      <TabApp unavailableEnvironment={onboarding.environment || []} onSignOut={handleSignOut} />
+      <TabApp userId={onboarding.account?.userId || null} unavailableEnvironment={onboarding.environment || []} onSignOut={handleSignOut} />
     </div>
   )
 }
