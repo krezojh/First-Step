@@ -308,6 +308,12 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const [photoMissionId, setPhotoMissionId] = useState(null);
   const [meditationOpen, setMeditationOpen] = useState(false);
   const [doneMissions, setDoneMissions] = useState(EMPTY_MISSIONS);
+  const [rewardedResource, setRewardedResource] = useState(null);
+  useEffect(() => {
+    if (!rewardedResource) return undefined;
+    const timer = setTimeout(() => setRewardedResource(null), 850);
+    return () => clearTimeout(timer);
+  }, [rewardedResource]);
   useEffect(() => {
     if (!missionRequest) return;
     const mission = PHOTO_MISSIONS[missionRequest.missionId];
@@ -324,26 +330,27 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
     soil: { pending: pendingSoilRef, setFilling: setIsSoilFilling, filling: isSoilFilling, exp: soilExp },
   };
 
-  // 미션 체크/해제 → 한 칸 몫을 채우거나 덜어낼 양으로 쌓아 두고, 각 뱃지 루프가 조금씩 흘려 넣는다
+  // 미션 완료 → 한 칸 몫을 채울 양으로 쌓아 두고, 각 뱃지 루프가 조금씩 흘려 넣는다
   const toggleMission = (kind, id, photo = null) => {
-    const willCheck = !doneMissions[kind].includes(id);
+    if (doneMissions[kind].includes(id)) return;
     setDoneMissions((prev) => ({
       ...prev,
-      [kind]: willCheck ? [...prev[kind], id] : prev[kind].filter((m) => m !== id),
+      [kind]: [...prev[kind], id],
     }));
     const { items } = RESOURCE_MISSIONS[kind];
-    if (willCheck) onMissionComplete?.(createMissionRecord({
+    onMissionComplete?.(createMissionRecord({
       missionId: id, kind, title: items.find(item => item.id === id).label, photo,
       method: photo ? 'photo' : id === 'meditate' ? 'timer' : 'manual',
     }));
     const share = 100 / items.length;
     const { pending, exp } = missionFill[kind];
-    if (willCheck && doneMissions[kind].length + 1 === items.length) {
+    if (doneMissions[kind].length + 1 === items.length) {
       // 마지막 미션은 오차 없이 끝까지 가득 채운다
       pending.current = 101 - exp;
     } else {
-      pending.current += willCheck ? share : -share;
+      pending.current += share;
     }
+    setRewardedResource(kind);
     missionFill[kind].setFilling(true);
   };
 
@@ -509,7 +516,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const badgeStatus = (kind) => {
     const { active, exp } = resourceControl[kind];
     if (active) return '사용 중, 눌러 중지';
-    if (given[kind]) return '이번 단계에 이미 줬어요';
+    if (given[kind]) return '이번 단계 완료';
     if (supplying[kind] && exp > 0) return '눌러 이어서 주기';
     if (exp >= 99) return '눌러 사용';
     return `눌러 ${RESOURCE_MISSIONS[kind].name} 미션 보기`;
@@ -518,7 +525,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const badgeAmount = (kind) => {
     const { active, exp } = resourceControl[kind];
     if (active) return '사용 중';
-    if (given[kind]) return '줬어요';
+    if (given[kind]) return '완료';
     return `${Math.round(exp)}%`;
   };
 
@@ -1786,7 +1793,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
               ? '꽃이 활짝 피었어요'
               : `이번 단계 ${givenCount}/${RESOURCE_KINDS.length}`}
           </span>
-          <span>눌러 미션 보기 · 가득 차면 눌러 사용</span>
         </div>
       {/* ========================================================
           4대 원소 뱃지 패널
@@ -1794,7 +1800,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       <CrayonFilterDefs />
       <div className="resource-grid">
         {/* 1. [물 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'water' || isWaterFilling} data-given={given.water}>
+        <div className="resource-cell" data-charging={chargingResource === 'water' || isWaterFilling} data-given={given.water} data-rewarded={rewardedResource === 'water'} style={{ '--reward-accent': RESOURCE_THEMES.water.accent }}>
         {givenStamp('water')}
         <motion.button
           className="resource-badge" type="button"
@@ -1810,7 +1816,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
           whileTap={{ scale: 0.94 }}
           onClick={(e) => { e.stopPropagation(); handleBadgeClick('water'); }}
           style={crayonBadgeStyle}
-          title="물: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <svg viewBox="0 0 104 104" style={crayonLayerStyle}>
             {waterExp > 0 && (
@@ -1855,7 +1860,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         </div>
 
         {/* 2. [햇빛 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'sun' || isSunFilling} data-given={given.sun}>
+        <div className="resource-cell" data-charging={chargingResource === 'sun' || isSunFilling} data-given={given.sun} data-rewarded={rewardedResource === 'sun'} style={{ '--reward-accent': RESOURCE_THEMES.sun.accent }}>
         {givenStamp('sun')}
         <motion.button
           className="resource-badge" type="button"
@@ -1871,7 +1876,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
           whileTap={{ scale: 0.94 }}
           onClick={(e) => { e.stopPropagation(); handleBadgeClick('sun'); }}
           style={crayonBadgeStyle}
-          title="햇빛: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <canvas
             ref={sunCanvasRef}
@@ -1921,7 +1925,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         </div>
 
         {/* 3. [바람 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'air' || isAirFilling} data-given={given.air}>
+        <div className="resource-cell" data-charging={chargingResource === 'air' || isAirFilling} data-given={given.air} data-rewarded={rewardedResource === 'air'} style={{ '--reward-accent': RESOURCE_THEMES.air.accent }}>
         {givenStamp('air')}
         <motion.button
           className="resource-badge" type="button"
@@ -1937,7 +1941,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
           whileTap={{ scale: 0.94 }}
           onClick={(e) => { e.stopPropagation(); handleBadgeClick('air'); }}
           style={crayonBadgeStyle}
-          title="공기: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <canvas
             ref={balloonCanvasRef}
@@ -1978,7 +1981,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         </div>
 
         {/* 4. [흙 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'soil' || isSoilFilling} data-given={given.soil}>
+        <div className="resource-cell" data-charging={chargingResource === 'soil' || isSoilFilling} data-given={given.soil} data-rewarded={rewardedResource === 'soil'} style={{ '--reward-accent': RESOURCE_THEMES.soil.accent }}>
         {givenStamp('soil')}
         <motion.button
           className="resource-badge" type="button"
@@ -1994,7 +1997,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
           whileTap={{ scale: 0.94 }}
           onClick={(e) => { e.stopPropagation(); handleBadgeClick('soil'); }}
           style={crayonBadgeStyle}
-          title="흙: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <canvas
             ref={soilCanvasRef}
@@ -2076,8 +2078,9 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
                     return (
                       <li key={id}>
                         <label className="mission-item" data-done={isDone}>
-                          <input type="checkbox" checked={isDone} disabled={(PHOTO_MISSIONS[id]?.kind === openMission || (openMission === 'air' && id === 'meditate')) && isDone}
+                          <input type="checkbox" checked={isDone} disabled={isDone}
                             onChange={() => {
+                              if (isDone) return;
                               if (PHOTO_MISSIONS[id]?.kind === openMission) setPhotoMissionId(id);
                               else if (openMission === 'air' && id === 'meditate') setMeditationOpen(true);
                               else toggleMission(openMission, id);
