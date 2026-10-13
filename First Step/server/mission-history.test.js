@@ -71,18 +71,22 @@ test('storage commits record and photo together, deduplicates retries, and repor
   } finally { globalThis.indexedDB = previous; }
 });
 
-test('journal renders full timestamps and associated photos; non-photo missions have no thumbnail', async () => {
+test('journal groups records by day, shows minute-only times, and keeps repeated missions separate', async () => {
   const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
   try {
     const { default: MissionHistory } = await server.ssrLoadModule('/src/MissionHistory.jsx');
     const records = [
-      createMissionRecord({ missionId: 'drink', kind: 'water', title: '물 마시기', photo, method: 'photo' }, new Date('2026-10-07T09:00:00Z')),
-      createMissionRecord({ missionId: 'meditate', kind: 'air', title: '1분 명상', method: 'timer' }),
+      createMissionRecord({ missionId: 'drink', kind: 'water', title: '물 마시기', photo, method: 'photo' }, new Date(2026, 9, 13, 15, 10, 20)),
+      createMissionRecord({ missionId: 'fold', kind: 'soil', title: '이불 개기', method: 'manual' }, new Date(2026, 9, 13, 14, 5, 40)),
+      createMissionRecord({ missionId: 'fold', kind: 'soil', title: '이불 개기', method: 'manual' }, new Date(2026, 9, 12, 21, 3, 12)),
     ];
-    const html = renderToStaticMarkup(React.createElement(MissionHistory, { records, loading: false }));
-    assert.ok(html.includes('2026-10-07T09:00:00.000Z'));
-    assert.ok(html.includes('AI 사진 인증 완료'));
-    assert.ok(html.includes('1분 명상 완료'));
+    const html = renderToStaticMarkup(React.createElement(MissionHistory, { records, loading: false, now: new Date(2026, 9, 13, 18) }));
+    assert.ok(html.includes('오늘'));
+    assert.ok(html.includes('어제'));
+    assert.ok(html.includes('오후 3:10'));
+    assert.ok(!html.includes('오후 3:10:20'));
+    assert.ok(!html.includes('미션 완료'));
+    assert.equal((html.match(/class="fs-history-card"/g) || []).length, 3);
     assert.ok(html.includes(photo));
     assert.equal((html.match(/class="fs-history-thumbnail"/g) || []).length, 1);
     const errorHtml = renderToStaticMarkup(React.createElement(MissionHistory, { records: [], error: true }));
