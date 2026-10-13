@@ -45,3 +45,17 @@ test('mission tab lists real AI missions and separates today completions', async
     assert.ok(completed.includes('오늘 완료'));
   } finally { await server.close(); }
 });
+
+test('mission tab removes a window mission when the onboarding survey says there is no window', async () => {
+  const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    const { Missions } = await server.ssrLoadModule('/src/TabApp.jsx');
+    const html = renderToStaticMarkup(React.createElement(Missions, {
+      history: { records: [] },
+      unavailableEnvironment: ['window'],
+      onStartMission() {},
+    }));
+    assert.ok(!html.includes('커튼 열기'));
+    assert.ok(html.includes('전등 켜기'));
+  } finally { await server.close(); }
+});

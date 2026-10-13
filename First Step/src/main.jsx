@@ -4,7 +4,17 @@ import '@fontsource/nunito/latin-700.css'
 import './index.css'
 import './loading.css'
 import TabApp from './TabApp.jsx'
+import { AccountScreen, EnvironmentScreen, TermsScreen } from './Onboarding.jsx'
 import introSprout from './assets/intro-sprout-v2.webp'
+import {
+  acceptTerms,
+  authenticate,
+  completeOnboarding,
+  getResumeStep,
+  readOnboardingState,
+  setTerms,
+  writeOnboardingState,
+} from '../shared/onboardingState.js'
 
 function IntroScreen({ onStart }) {
   return (
@@ -64,6 +74,11 @@ function LoadingScreen() {
 
 function RootApp() {
   const [screen, setScreen] = useState('intro')
+  const [onboarding, setOnboarding] = useState(() => readOnboardingState(window.localStorage))
+
+  useEffect(() => {
+    writeOnboardingState(window.localStorage, onboarding)
+  }, [onboarding])
 
   useEffect(() => {
     if (screen !== 'loading') return undefined
@@ -76,7 +91,44 @@ function RootApp() {
   }, [screen])
 
   if (screen === 'intro') {
-    return <IntroScreen onStart={() => setScreen('loading')} />
+    return <IntroScreen onStart={() => {
+      const next = getResumeStep(onboarding)
+      setScreen(next === 'complete' ? 'loading' : next)
+    }} />
+  }
+
+  if (screen === 'terms') {
+    return <TermsScreen
+      terms={onboarding.terms}
+      onChange={terms => setOnboarding(current => setTerms(current, terms))}
+      onContinue={() => {
+        setOnboarding(current => acceptTerms(current))
+        setScreen('account')
+      }}
+      onBack={() => setScreen('intro')}
+    />
+  }
+
+  if (screen === 'account') {
+    return <AccountScreen
+      initialAccount={onboarding.account}
+      onAuthenticated={account => {
+        setOnboarding(current => authenticate(current, account))
+        setScreen('environment')
+      }}
+      onBack={() => setScreen('terms')}
+    />
+  }
+
+  if (screen === 'environment') {
+    return <EnvironmentScreen
+      initialSelection={onboarding.environment}
+      onContinue={environment => {
+        setOnboarding(current => completeOnboarding(current, environment))
+        setScreen('loading')
+      }}
+      onBack={() => setScreen('account')}
+    />
   }
 
   if (screen === 'loading') {
@@ -85,7 +137,7 @@ function RootApp() {
 
   return (
     <div className="app-enter">
-      <TabApp />
+      <TabApp unavailableEnvironment={onboarding.environment || []} />
     </div>
   )
 }

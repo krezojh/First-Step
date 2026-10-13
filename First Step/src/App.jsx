@@ -253,7 +253,14 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App({ onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRequest, onMissionRequestHandled }) {
+export default function App({ onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
+  const resourceMissions = useMemo(() => {
+    const blocked = new Set(unavailableEnvironment);
+    return Object.fromEntries(Object.entries(RESOURCE_MISSIONS).map(([kind, config]) => [kind, {
+      ...config,
+      items: config.items.filter(item => !(item.id === 'curtain' && blocked.has('window'))),
+    }]));
+  }, [unavailableEnvironment]);
   const [stage, setStage] = useState(0);
   useEffect(() => { onStageChange?.(stage); }, [stage, onStageChange]);
 
@@ -337,7 +344,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       ...prev,
       [kind]: [...prev[kind], id],
     }));
-    const { items } = RESOURCE_MISSIONS[kind];
+    const { items } = resourceMissions[kind];
     onMissionComplete?.(createMissionRecord({
       missionId: id, kind, title: items.find(item => item.id === id).label, photo,
       method: photo ? 'photo' : id === 'meditate' ? 'timer' : 'manual',
@@ -519,7 +526,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
     if (given[kind]) return '이번 단계 완료';
     if (supplying[kind] && exp > 0) return '눌러 이어서 주기';
     if (exp >= 99) return '눌러 사용';
-    return `눌러 ${RESOURCE_MISSIONS[kind].name} 미션 보기`;
+    return `눌러 ${resourceMissions[kind].name} 미션 보기`;
   };
 
   const badgeAmount = (kind) => {
@@ -535,7 +542,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         <motion.span
           className="given-stamp"
           aria-hidden="true"
-          style={{ '--accent': RESOURCE_MISSIONS[kind].accent }}
+          style={{ '--accent': resourceMissions[kind].accent }}
           initial={{ scale: 0, rotate: -30, opacity: 0 }}
           animate={{ scale: 1, rotate: -8, opacity: 1 }}
           exit={{ scale: 0, opacity: 0 }}
@@ -2047,9 +2054,10 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       {/* 미션 패널: 뱃지가 가려지지 않도록 뱃지 아래로 펼친다 */}
       <AnimatePresence initial={false} mode="wait">
         {openMission && (() => {
-          const { name, column, accent, soft, line, items } = RESOURCE_MISSIONS[openMission];
+          const { name, column, accent, soft, line, items } = resourceMissions[openMission];
           const { filling, exp } = missionFill[openMission];
-          const done = doneMissions[openMission];
+          const visibleIds = new Set(items.map(item => item.id));
+          const done = doneMissions[openMission].filter(id => visibleIds.has(id));
           return (
             <motion.section
               key={openMission}
