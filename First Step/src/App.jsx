@@ -7,7 +7,6 @@ import MeditationMission from './MeditationMission.jsx';
 import ResourceIcon from './ResourceIcon.jsx';
 import { createMissionRecord } from '../shared/missionHistory.js';
 import { RESOURCE_THEMES } from '../shared/resourceThemes.js';
-import { nextMissionPercent, readSoilPercent, setSoilPercent, SOIL_MAX_VOLUME } from '../shared/resourceProgress.js';
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
@@ -270,8 +269,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
 
   // [물]
   const [waterExp, setWaterExp] = useState(0);
-  const waterAmountRef = useRef(0);
-  useEffect(() => { waterAmountRef.current = waterExp; }, [waterExp]);
   const [isWaterActive, setIsWaterActive] = useState(false);
   const isChargingWaterRef = useRef(false);
   const [isWaterChargingState, setIsWaterChargingState] = useState(false);
@@ -327,7 +324,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
     soil: { pending: pendingSoilRef, setFilling: setIsSoilFilling, filling: isSoilFilling, exp: soilExp },
   };
 
-  // 미션 보상 수치는 즉시 반영한다. 모바일에서 캔버스/타이머가 제한되어도 보상이 멈추지 않아야 한다.
+  // 미션 체크/해제 → 한 칸 몫을 채우거나 덜어낼 양으로 쌓아 두고, 각 뱃지 루프가 조금씩 흘려 넣는다
   const toggleMission = (kind, id, photo = null) => {
     const willCheck = !doneMissions[kind].includes(id);
     setDoneMissions((prev) => ({
@@ -340,21 +337,14 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       method: photo ? 'photo' : id === 'meditate' ? 'timer' : 'manual',
     }));
     const share = 100 / items.length;
-    const current = kind === 'water' ? waterAmountRef.current
-      : kind === 'sun' ? sunAmountRef.current
-      : kind === 'air' ? airAmountRef.current
-      : readSoilPercent(soilTerrainCols.current);
-    const next = nextMissionPercent(current, share, willCheck, willCheck && doneMissions[kind].length + 1 === items.length);
-    const { pending, setFilling } = missionFill[kind];
-    pending.current = 0;
-    setFilling(false);
-    if (kind === 'water') { waterAmountRef.current = next; setWaterExp(next); }
-    else if (kind === 'sun') { sunAmountRef.current = next; setSunExp(next); }
-    else if (kind === 'air') { airAmountRef.current = next; setLifeExp(next); }
-    else {
-      soilParticles.current = [];
-      setSoilExp(setSoilPercent(soilTerrainCols.current, next));
+    const { pending, exp } = missionFill[kind];
+    if (willCheck && doneMissions[kind].length + 1 === items.length) {
+      // 마지막 미션은 오차 없이 끝까지 가득 채운다
+      pending.current = 101 - exp;
+    } else {
+      pending.current += willCheck ? share : -share;
     }
+    missionFill[kind].setFilling(true);
   };
 
   // 가득 찬 원소를 쓰면 미션도 새로 시작
@@ -960,7 +950,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
     const animateSoil = () => {
       ctx.clearRect(0, 0, width, height);
 
-      const MAX_VOL = SOIL_MAX_VOLUME;
+      const MAX_VOL = 8800;
       const soilLevel = () => {
         let vol = 0;
         for (let i = 0; i < width; i++) vol += soilTerrainCols.current[i];
@@ -1134,7 +1124,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       if (frameCount % 3 === 0) {
         let totalVol = 0;
         for (let i = 0; i < width; i++) totalVol += soilTerrainCols.current[i];
-        setSoilExp(Math.min(100, (totalVol / SOIL_MAX_VOLUME) * 100));
+        setSoilExp(Math.min(100, (totalVol / 8800) * 100));
       }
       frameCount++;
 
