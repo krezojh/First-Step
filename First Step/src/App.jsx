@@ -1793,7 +1793,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
               ? '꽃이 활짝 피었어요'
               : `이번 단계 ${givenCount}/${RESOURCE_KINDS.length}`}
           </span>
-          <span>눌러 미션 보기 · 가득 차면 눌러 사용</span>
         </div>
       {/* ========================================================
           4대 원소 뱃지 패널
@@ -1817,7 +1816,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
           whileTap={{ scale: 0.94 }}
           onClick={(e) => { e.stopPropagation(); handleBadgeClick('water'); }}
           style={crayonBadgeStyle}
-          title="물: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <svg viewBox="0 0 104 104" style={crayonLayerStyle}>
             {waterExp > 0 && (
@@ -1878,7 +1876,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
           whileTap={{ scale: 0.94 }}
           onClick={(e) => { e.stopPropagation(); handleBadgeClick('sun'); }}
           style={crayonBadgeStyle}
-          title="햇빛: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <canvas
             ref={sunCanvasRef}
@@ -1944,7 +1941,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
           whileTap={{ scale: 0.94 }}
           onClick={(e) => { e.stopPropagation(); handleBadgeClick('air'); }}
           style={crayonBadgeStyle}
-          title="공기: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <canvas
             ref={balloonCanvasRef}
@@ -2001,7 +1997,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
           whileTap={{ scale: 0.94 }}
           onClick={(e) => { e.stopPropagation(); handleBadgeClick('soil'); }}
           style={crayonBadgeStyle}
-          title="흙: 눌러 미션 보기 · 가득 차면 눌러 사용"
         >
           <canvas
             ref={soilCanvasRef}
