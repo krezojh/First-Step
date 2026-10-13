@@ -9,6 +9,7 @@ export const createOnboardingState = () => ({
   step: 'terms',
   terms: Object.fromEntries(TERM_IDS.map(id => [id, false])),
   termsAcceptedAt: null,
+  pendingEmail: null,
   account: null,
   environment: null,
   completedAt: null,
@@ -31,15 +32,17 @@ export function normalizeOnboardingState(value) {
     ? value.environment.filter(id => ENVIRONMENT_IDS.includes(id))
     : value.environment === 'none' ? [] : null;
   const termsAcceptedAt = typeof value.termsAcceptedAt === 'string' ? value.termsAcceptedAt : null;
+  const pendingEmail = typeof value.pendingEmail === 'string' ? value.pendingEmail : null;
   const completedAt = typeof value.completedAt === 'string' ? value.completedAt : null;
 
   const termsAccepted = TERM_IDS.every(id => terms[id]) && Boolean(termsAcceptedAt);
   let step = 'terms';
   if (termsAccepted) step = 'account';
+  if (termsAccepted && pendingEmail && !account) step = 'verify';
   if (termsAccepted && account) step = 'environment';
   if (termsAccepted && account && environment !== null && completedAt) step = 'complete';
 
-  return { version: ONBOARDING_VERSION, step, terms, termsAcceptedAt, account, environment, completedAt };
+  return { version: ONBOARDING_VERSION, step, terms, termsAcceptedAt, pendingEmail, account, environment, completedAt };
 }
 
 export function getResumeStep(state) {
@@ -61,6 +64,7 @@ export function authenticate(state, account, now = new Date()) {
   return {
     ...normalized,
     step: 'environment',
+    pendingEmail: null,
     account: {
       email: account.email.trim().toLowerCase(),
       displayName: account.displayName?.trim() || '',
@@ -68,6 +72,15 @@ export function authenticate(state, account, now = new Date()) {
       authenticatedAt: now.toISOString(),
     },
   };
+}
+
+export function waitForEmailVerification(state, email) {
+  const normalized = normalizeOnboardingState(state);
+  return { ...normalized, step: 'verify', pendingEmail: email.trim().toLowerCase() };
+}
+
+export function clearPendingVerification(state) {
+  return normalizeOnboardingState({ ...state, pendingEmail: null, step: 'account' });
 }
 
 export function completeOnboarding(state, environment, now = new Date()) {
