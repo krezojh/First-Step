@@ -5,7 +5,6 @@ import './index.css'
 import './loading.css'
 import TabApp from './TabApp.jsx'
 import introSprout from './assets/intro-sprout-v2.webp'
-import loadingSprout from './assets/loading-sprout.webp'
 
 function IntroScreen({ onStart }) {
   return (
@@ -51,7 +50,7 @@ function LoadingScreen() {
       </div>
 
       <div className="loading-center">
-        <img className="loading-sprout" src={loadingSprout} alt="흙에서 자라는 작은 새싹" />
+        <img className="loading-sprout" src={introSprout} alt="흙에서 자라는 작은 새싹" />
         <div className="loading-dots" role="status" aria-label="불러오는 중">
           <span className="loading-dot" />
           <span className="loading-dot" />
@@ -59,8 +58,6 @@ function LoadingScreen() {
         </div>
         <p className="loading-message">당신의 꽃을 만나러 가는 중이에요.</p>
       </div>
-
-      <p className="loading-note">천천히 자라도 괜찮아 <span aria-hidden="true">🍃</span></p>
     </main>
   )
 }
