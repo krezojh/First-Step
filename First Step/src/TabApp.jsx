@@ -3,13 +3,22 @@ import App from './App.jsx';
 import './tabs.css';
 import useMissionHistory from './useMissionHistory.js';
 import MissionHistory from './MissionHistory.jsx';
+import ResourceIcon from './ResourceIcon.jsx';
+import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 
 const TABS = [ ['flower', '꽃'], ['missions', '미션'], ['journal', '기록'], ['me', '나'] ];
 const STAGES = ['씨앗', '새싹', '성장', '꽃봉오리', '개화'];
-const MISSIONS = [
-  { id: 'color', art: 'palette', title: '내 꽃의 색을 찾아보세요', description: '당신의 꽃은 어떤 색으로 피어날까요?', reward: '나만의 꽃 색상', instruction: '주변에서 마음에 드는 색 하나를 찾아보세요. 옷, 책, 컵처럼 가까이 있는 물건도 좋아요.' },
-  { id: 'sun', art: 'sun', title: '햇빛이 드는 곳을 찾아보세요', description: '내가 있는 곳에서 천천히 둘러봐요.', reward: '햇빛 +1', instruction: '창가나 바닥에 내려앉은 햇빛을 찾아보세요. 밖에 나가지 않아도 괜찮아요.' },
-];
+const PHOTO_MISSION_META = {
+  drink: { description: '물이 담긴 컵이나 텀블러를 보여주세요' },
+  brush: { description: '칫솔모에 치약이나 거품이 보이면 돼요' },
+  rain: { description: '오늘의 비 소식이 보이는 날씨 화면을 올려주세요' },
+  curtain: { description: '커튼 사이로 드러난 창문을 찍어주세요' },
+  lamp: { description: '빛이 나오는 전등이나 스탠드를 보여주세요' },
+  temperature: { description: '오늘 기온 숫자가 보이는 날씨 화면을 올려주세요' },
+  song: { description: '곡 정보와 재생 중 표시가 함께 보이는 화면이면 돼요' },
+};
+const PHOTO_MISSION_ORDER = ['drink', 'curtain', 'song', 'brush', 'lamp', 'temperature', 'rain'];
+const MISSIONS = PHOTO_MISSION_ORDER.map(id => ({ id, ...PHOTO_MISSIONS[id], ...PHOTO_MISSION_META[id] }));
 
 function readSaved(key, fallback) {
   try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); }
@@ -61,45 +70,41 @@ function Dialog({ title, onClose, children }) {
   </dialog>;
 }
 
-function MissionDetail({ mission, onClose }) {
-  const [photo, setPhoto] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
-  return <Dialog title={mission.title} onClose={onClose}>
-    <Art kind={mission.art} className="fs-detail-art" />
-    <p>{mission.instruction}</p>
-    <p className="fs-detail-reward">보상 · {mission.reward}</p>
-    <label className="fs-photo-picker">사진 선택하기<input type="file" accept="image/*" onChange={e => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) { setError('10MB 이하의 이미지 파일을 선택해주세요.'); return; }
-      setError(''); setPhoto(URL.createObjectURL(file));
-    }} /></label>
-    {error && <p role="alert">{error}</p>}
-    {photo && <img className="fs-photo-preview" src={photo} alt="선택한 미션 사진 미리보기" />}
-    <p className="fs-detail-note">사진 인증과 보상 지급 기능은 준비 중이에요. 선택한 사진은 이 화면에서만 미리 볼 수 있어요.</p>
-    <button type="button" className="fs-primary" onClick={onClose}>돌아가기</button>
-  </Dialog>;
-}
-
-function Missions() {
+export function Missions({ history, onStartMission }) {
   const [filter, setFilter] = useState('available');
-  const [mission, setMission] = useState(null);
+  const isToday = value => {
+    const date = new Date(value);
+    const now = new Date();
+    return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+  };
+  const completedRecords = history.records.filter(record => record.method === 'photo' && isToday(record.completedAt));
+  const completedIds = new Set(completedRecords.map(record => record.missionId));
+  const visibleMissions = MISSIONS.filter(mission => filter === 'completed' ? completedIds.has(mission.id) : !completedIds.has(mission.id));
   return <>
     <Brand />
     <div className="fs-page-body">
-      <h1>오늘의 작은 미션</h1><p className="fs-subtitle">지금 할 수 있는 만큼, 하나씩 만나보세요.</p>
+      <h1>오늘의 작은 미션</h1><p className="fs-subtitle">사진이나 화면 한 장을 AI가 확인해요</p>
+      <div className="fs-ai-notice"><span aria-hidden="true">✦</span><div><strong>AI 사진 인증</strong><p>얼굴이나 개인정보는 담지 않아도 돼요</p></div></div>
       <div className="fs-segmented" role="group" aria-label="미션 상태">
-        <button type="button" aria-pressed={filter === 'available'} onClick={() => setFilter('available')}>할 수 있어요</button>
-        <button type="button" aria-pressed={filter === 'completed'} onClick={() => setFilter('completed')}>완료한 미션</button>
+        <button type="button" aria-pressed={filter === 'available'} onClick={() => setFilter('available')}>인증하기</button>
+        <button type="button" aria-pressed={filter === 'completed'} onClick={() => setFilter('completed')}>오늘 완료</button>
       </div>
-      {filter === 'available' ? <div className="fs-mission-list">{MISSIONS.map((item, i) => <article className="fs-mission-card" key={item.id}>
-        <div className="fs-mission-overview"><Art kind={item.art} /><div>{i === 0 && <span className="fs-badge">첫 번째 미션</span>}<h2>{item.title}</h2><p>{item.description}</p><div className="fs-reward"><span>보상</span> {item.reward}</div></div></div>
-        <button type="button" className="fs-primary" aria-label={`${item.title} 시작하기`} onClick={() => setMission(item)}>시작하기</button>
-      </article>)}</div> : <div className="fs-empty" role="status"><Art kind="sprout" /><h2>아직 완료한 미션이 없어요</h2><p>준비가 되었을 때, 작은 발견부터 시작해요.</p><button type="button" className="fs-text-button" onClick={() => setFilter('available')}>할 수 있는 미션 보기</button></div>}
-      <p className="fs-handwritten fs-mission-note"><Art kind="tiny-sprout" />꽃이 자라면 더 많은 미션을 만나요.</p>
+      {visibleMissions.length ? <div className="fs-mission-list">{visibleMissions.map(item => {
+        const record = completedRecords.find(row => row.missionId === item.id);
+        return <article className={`fs-mission-card${record ? ' is-complete' : ''}`} key={item.id}>
+          <div className="fs-mission-card-head">
+            <span className="fs-mission-resource"><ResourceIcon kind={item.kind} /></span>
+            <div><div className="fs-mission-meta"><span>{item.resource} 미션</span><span>{item.uploadOnly ? '화면 캡처' : '사진 촬영'}</span></div><h2>{item.title}</h2></div>
+            {record && <span className="fs-mission-checkmark" aria-label="완료">✓</span>}
+          </div>
+          <p className="fs-mission-description">{item.description}</p>
+          <div className="fs-reward"><span>보상</span> {item.resource} 한 칸</div>
+          {record
+            ? <time className="fs-mission-completed-at" dateTime={record.completedAt}>{new Date(record.completedAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })} 인증 완료</time>
+            : <button type="button" className="fs-primary" aria-label={`${item.title} 인증 시작하기`} onClick={() => onStartMission(item.id)}>인증 시작하기</button>}
+        </article>;
+      })}</div> : <div className="fs-empty" role="status"><Art kind="sprout" /><h2>{filter === 'completed' ? '아직 인증한 미션이 없어요' : '오늘의 인증을 모두 마치셨어요'}</h2><p>{filter === 'completed' ? '준비가 되었을 때 작은 미션부터 시작해요' : '기록 탭에서 오늘의 순간을 다시 볼 수 있어요'}</p>{filter === 'completed' && <button type="button" className="fs-text-button" onClick={() => setFilter('available')}>인증할 미션 보기</button>}</div>}
     </div>
-    {mission && <MissionDetail mission={mission} onClose={() => setMission(null)} />}
   </>;
 }
 
@@ -143,10 +148,15 @@ function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPan
 export default function TabApp() {
   const [tab, setTab] = useState('flower');
   const history = useMissionHistory();
+  const [missionRequest, setMissionRequest] = useState(null);
   const [profilePanel, setProfilePanel] = useState(null);
   const [useRealTime, setUseRealTime] = useState(true);
   const [currentHour, setCurrentHour] = useState(() => new Date().getHours() + new Date().getMinutes() / 60);
   const navigate = nextTab => { setProfilePanel(null); setTab(nextTab); };
+  const startMission = missionId => {
+    setMissionRequest({ missionId, token: `${missionId}-${Date.now()}` });
+    navigate('flower');
+  };
   const openEnvironment = () => { setProfilePanel('environment'); setTab('me'); };
   useEffect(() => {
     if (!useRealTime) return;
@@ -171,9 +181,9 @@ export default function TabApp() {
   const stage = gardenStage;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     <div className="fs-content" ref={pageRef}>
-      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} /></div></Activity>
+      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} /></div></Activity>
       {tab !== 'flower' && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
-        {tab === 'missions' && <Missions />}
+        {tab === 'missions' && <Missions history={history} onStartMission={startMission} />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}
         {tab === 'me' && <Profile days={days} stage={stage} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} />}
       </main>}

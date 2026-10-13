@@ -26,3 +26,22 @@ test('capture missions expose upload only; original photo missions retain camera
     }
   } finally { await server.close(); }
 });
+
+test('mission tab lists real AI missions and separates today completions', async () => {
+  const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    const { Missions } = await server.ssrLoadModule('/src/TabApp.jsx');
+    const history = { records: [] };
+    const available = renderToStaticMarkup(React.createElement(Missions, { history, onStartMission() {} }));
+    assert.ok(available.includes('물 마시기'));
+    assert.ok(available.includes('노래 듣기'));
+    assert.ok(available.includes('AI 사진 인증'));
+    assert.ok(!available.includes('내 꽃의 색을 찾아보세요'));
+
+    const completed = renderToStaticMarkup(React.createElement(Missions, {
+      history: { records: [{ missionId: 'drink', method: 'photo', completedAt: new Date().toISOString() }] },
+      onStartMission() {},
+    }));
+    assert.ok(completed.includes('오늘 완료'));
+  } finally { await server.close(); }
+});
