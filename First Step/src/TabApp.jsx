@@ -70,7 +70,7 @@ function Dialog({ title, onClose, children }) {
   </dialog>;
 }
 
-export function Missions({ history, onStartMission }) {
+export function Missions({ history, onStartMission, unavailableEnvironment = [] }) {
   const [filter, setFilter] = useState('available');
   const isToday = value => {
     const date = new Date(value);
@@ -79,7 +79,8 @@ export function Missions({ history, onStartMission }) {
   };
   const completedRecords = history.records.filter(record => record.method === 'photo' && isToday(record.completedAt));
   const completedIds = new Set(completedRecords.map(record => record.missionId));
-  const visibleMissions = MISSIONS.filter(mission => filter === 'completed' ? completedIds.has(mission.id) : !completedIds.has(mission.id));
+  const availableForHome = MISSIONS.filter(mission => !(mission.id === 'curtain' && unavailableEnvironment.includes('window')));
+  const visibleMissions = availableForHome.filter(mission => filter === 'completed' ? completedIds.has(mission.id) : !completedIds.has(mission.id));
   return <>
     <Brand />
     <div className="fs-page-body">
@@ -145,7 +146,7 @@ function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPan
   </Dialog>}</>;
 }
 
-export default function TabApp() {
+export default function TabApp({ unavailableEnvironment = [] }) {
   const [tab, setTab] = useState('flower');
   const history = useMissionHistory();
   const [missionRequest, setMissionRequest] = useState(null);
@@ -181,9 +182,9 @@ export default function TabApp() {
   const stage = gardenStage;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     <div className="fs-content" ref={pageRef}>
-      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} /></div></Activity>
+      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
       {tab !== 'flower' && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
-        {tab === 'missions' && <Missions history={history} onStartMission={startMission} />}
+        {tab === 'missions' && <Missions history={history} onStartMission={startMission} unavailableEnvironment={unavailableEnvironment} />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}
         {tab === 'me' && <Profile days={days} stage={stage} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} />}
       </main>}
