@@ -1,9 +1,10 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@fontsource/nunito/latin-700.css'
 import './index.css'
 import './loading.css'
 import TabApp from './TabApp.jsx'
-import introFlower from './assets/intro-flower.webp'
+import introSprout from './assets/intro-sprout-v2.webp'
 import loadingSprout from './assets/loading-sprout.webp'
 
 function IntroScreen({ onStart }) {
@@ -11,29 +12,31 @@ function IntroScreen({ onStart }) {
     <main className="intro-shell" aria-label="First Step 시작 화면">
       <section className="intro-hero" aria-hidden="true">
         <div className="intro-logo">
-          <span>First Step</span>
-          <span className="intro-leaf">🍃</span>
+          <span className="intro-wordmark">First Step</span>
+          <span className="intro-leaf">
+            <span />
+            <span />
+          </span>
         </div>
 
         <div className="intro-illustration">
           <div className="intro-sun-glow" />
-          <img src={introFlower} alt="" />
+          <img src={introSprout} alt="" />
         </div>
       </section>
 
       <section className="intro-copy">
         <h1>
-          작은 한 걸음에서<br />
-          당신의 꽃이 자라기 시작해요.
+          작은 한 걸음으로<br />
+          나의 꽃을 피워요
         </h1>
-        <p>씨앗 하나와 시작하는 나만의 이야기</p>
+        <p>씨앗 하나와 천천히 시작해요</p>
       </section>
 
       <div className="intro-actions">
         <button className="intro-start-button" type="button" onClick={onStart}>
           시작하기
         </button>
-        <p className="intro-helper">준비가 되었을 때, 천천히</p>
       </div>
     </main>
   )
