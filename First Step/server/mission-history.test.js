@@ -1,12 +1,23 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMissionRecord, mergeMissionRecords, readMissionRecords, saveMissionRecord } from '../shared/missionHistory.js';
+import { createMissionRecord, createMissionRecordId, mergeMissionRecords, readMissionRecords, saveMissionRecord } from '../shared/missionHistory.js';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const photo = 'data:image/jpeg;base64,test-photo';
+
+test('record IDs work on mobile HTTP origins without crypto.randomUUID', () => {
+  const cryptoWithoutRandomUUID = {
+    getRandomValues(bytes) {
+      bytes.forEach((_, index) => { bytes[index] = index + 1; });
+      return bytes;
+    },
+  };
+  const id = createMissionRecordId(cryptoWithoutRandomUUID);
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
 
 test('completion records preserve image and completion time; repeated missions are separate memories', () => {
   const first = createMissionRecord({ missionId: 'drink', kind: 'water', title: '물 마시기', photo, method: 'photo' }, new Date('2026-10-07T09:00:00Z'));
