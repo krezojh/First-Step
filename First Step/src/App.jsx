@@ -2103,7 +2103,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         })()}
       </AnimatePresence>
 
-      <p className="care-note" hidden={!!openMission}>오늘은 꽃과 천천히 가까워져 볼까요?</p>
       </footer>
       {photoMissionId && <PhotoMission key={photoMissionId} missionId={photoMissionId}
         onClose={() => setPhotoMissionId(null)}
