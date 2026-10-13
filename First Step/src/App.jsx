@@ -308,6 +308,12 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const [photoMissionId, setPhotoMissionId] = useState(null);
   const [meditationOpen, setMeditationOpen] = useState(false);
   const [doneMissions, setDoneMissions] = useState(EMPTY_MISSIONS);
+  const [missionFeedback, setMissionFeedback] = useState(null);
+  useEffect(() => {
+    if (!missionFeedback) return undefined;
+    const timer = setTimeout(() => setMissionFeedback(null), 1800);
+    return () => clearTimeout(timer);
+  }, [missionFeedback]);
   useEffect(() => {
     if (!missionRequest) return;
     const mission = PHOTO_MISSIONS[missionRequest.missionId];
@@ -344,6 +350,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
     } else {
       pending.current += share;
     }
+    setMissionFeedback({ key: `${id}-${Date.now()}`, kind, resource: RESOURCE_MISSIONS[kind].name });
     missionFill[kind].setFilling(true);
   };
 
@@ -1775,7 +1782,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       </AnimatePresence>
 
       <p className="garden-message" role="status">
-        {isWaterActive ? '꽃 위를 누르거나 쓸어 물을 주세요' : isSoilActive ? '흙의 영양을 받아들이고 있어요' : isWindActive ? '꽃 사이로 바람이 지나가요' : isSunActive ? '따뜻한 빛을 받고 있어요' : '작은 돌봄으로, 조금씩 자라요'}
+        {missionFeedback ? `${missionFeedback.resource} 한 칸이 차오르고 있어요` : isWaterActive ? '꽃 위를 누르거나 쓸어 물을 주세요' : isSoilActive ? '흙의 영양을 받아들이고 있어요' : isWindActive ? '꽃 사이로 바람이 지나가요' : isSunActive ? '따뜻한 빛을 받고 있어요' : '작은 돌봄으로, 조금씩 자라요'}
       </p>
       </section>
       <footer className="care-panel">
@@ -1794,7 +1801,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       <CrayonFilterDefs />
       <div className="resource-grid">
         {/* 1. [물 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'water' || isWaterFilling} data-given={given.water}>
+        <div className="resource-cell" data-charging={chargingResource === 'water' || isWaterFilling} data-given={given.water} data-rewarded={missionFeedback?.kind === 'water'} style={{ '--reward-accent': RESOURCE_THEMES.water.accent }}>
         {givenStamp('water')}
         <motion.button
           className="resource-badge" type="button"
@@ -1855,7 +1862,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         </div>
 
         {/* 2. [햇빛 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'sun' || isSunFilling} data-given={given.sun}>
+        <div className="resource-cell" data-charging={chargingResource === 'sun' || isSunFilling} data-given={given.sun} data-rewarded={missionFeedback?.kind === 'sun'} style={{ '--reward-accent': RESOURCE_THEMES.sun.accent }}>
         {givenStamp('sun')}
         <motion.button
           className="resource-badge" type="button"
@@ -1921,7 +1928,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         </div>
 
         {/* 3. [바람 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'air' || isAirFilling} data-given={given.air}>
+        <div className="resource-cell" data-charging={chargingResource === 'air' || isAirFilling} data-given={given.air} data-rewarded={missionFeedback?.kind === 'air'} style={{ '--reward-accent': RESOURCE_THEMES.air.accent }}>
         {givenStamp('air')}
         <motion.button
           className="resource-badge" type="button"
@@ -1978,7 +1985,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         </div>
 
         {/* 4. [흙 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'soil' || isSoilFilling} data-given={given.soil}>
+        <div className="resource-cell" data-charging={chargingResource === 'soil' || isSoilFilling} data-given={given.soil} data-rewarded={missionFeedback?.kind === 'soil'} style={{ '--reward-accent': RESOURCE_THEMES.soil.accent }}>
         {givenStamp('soil')}
         <motion.button
           className="resource-badge" type="button"
@@ -2070,6 +2077,24 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
                   <button type="button" className="mission-close" aria-label={`${name} 미션 닫기`}
                     onClick={() => setOpenMission(null)}>×</button>
                 </div>
+                <AnimatePresence initial={false} mode="wait">
+                  {missionFeedback?.kind === openMission && (
+                    <motion.div
+                      key={missionFeedback.key}
+                      className="mission-feedback"
+                      role="status"
+                      aria-live="polite"
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -5, scale: 0.98 }}
+                      transition={{ duration: 0.22, ease: 'easeOut' }}
+                    >
+                      <span className="mission-feedback-icon"><ResourceIcon kind={openMission} /></span>
+                      <strong>미션 완료</strong>
+                      <span>{missionFeedback.resource} +1칸</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 <ul className="mission-list">
                   {items.map(({ id, label }) => {
                     const isDone = done.includes(id);

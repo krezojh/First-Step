@@ -52,6 +52,8 @@
 @media (max-height: 680px) { .given-stamp { right: calc(50% - 36px); width: 24px; height: 24px; } }
 .resource-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .resource-cell { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+.resource-cell[data-rewarded="true"]::before { content: ''; position: absolute; top: -5px; left: 50%; z-index: 6; width: min(100%, 94px); aspect-ratio: 1; border: 3px solid var(--reward-accent, #567447); border-radius: 50%; pointer-events: none; animation: resource-reward-ring 0.85s ease-out both; }
+.resource-cell[data-rewarded="true"] .resource-amount { color: var(--reward-accent, #567447); font-weight: 700; }
 .resource-badge { width: 100% !important; max-width: 84px; height: auto !important; aspect-ratio: 1; touch-action: none; -webkit-touch-callout: none; box-shadow: 0 5px 13px #15272b25 !important; }
 .resource-cell[data-charging="true"] .resource-badge { outline: 3px solid #d3b67a; outline-offset: 3px; }
 .resource-badge canvas { width: 100% !important; height: 100% !important; }
@@ -64,6 +66,11 @@
 .mission-head { display: flex; align-items: center; gap: 8px; }
 .mission-head h3 { font-size: 15px; font-weight: 700; color: var(--accent, #2f6fb8); }
 .mission-progress { font-size: 12px; color: #788070; font-variant-numeric: tabular-nums; }
+.mission-feedback { display: flex; align-items: center; gap: 7px; min-height: 36px; margin: 5px 0 3px; padding: 5px 10px; border-radius: 12px; background: var(--soft, #cfe4f7); color: var(--accent, #2f6fb8); font-size: 12px; }
+.mission-feedback-icon { display: grid; place-items: center; width: 25px; height: 25px; }
+.mission-feedback-icon svg { width: 22px; height: 22px; }
+.mission-feedback strong { font-size: 13px; }
+.mission-feedback > span:last-child { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
 .mission-close { margin-left: auto; width: 32px; height: 32px; border: none; border-radius: 50%; background: transparent; color: #788070; font-size: 20px; line-height: 1; cursor: pointer; }
 .mission-close:hover { background: #ece5d3; }
 .mission-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
@@ -114,6 +121,7 @@
   .care-heading { margin-bottom: 10px; }
   .resource-badge { max-width: 62px; }
 }
+@keyframes resource-reward-ring { 0% { opacity: 0; transform: translateX(-50%) scale(0.76); } 35% { opacity: 0.9; } 100% { opacity: 0; transform: translateX(-50%) scale(1.2); } }
 @media (prefers-reduced-motion: reduce) {
-  .flower-breathing, .earth-shockwave { animation: none !important; }
+  .flower-breathing, .earth-shockwave, .resource-cell[data-rewarded="true"]::before { animation: none !important; }
 }
