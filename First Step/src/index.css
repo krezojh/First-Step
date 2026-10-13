@@ -22,7 +22,7 @@ h1, h2, p { margin: 0; }
   min-height: 100svh;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: max(38px, env(safe-area-inset-top, 0px)) 28px calc(32px + env(safe-area-inset-bottom, 0px));
+  padding: max(34px, env(safe-area-inset-top, 0px)) 28px calc(34px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -41,8 +41,8 @@ h1, h2, p { margin: 0; }
 .intro-logo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 2px;
   color: #5a7f6b;
   font-family: "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: clamp(32px, 9vw, 44px);
@@ -84,30 +84,30 @@ h1, h2, p { margin: 0; }
 
 .intro-illustration {
   position: relative;
-  width: min(92%, 340px);
-  aspect-ratio: 1 / 1;
-  margin-top: 24px;
+  width: min(100%, 360px);
+  aspect-ratio: 1 / 1.04;
+  margin-top: 28px;
   display: grid;
   place-items: center;
 }
 
 .intro-sun-glow {
   position: absolute;
-  width: 76%;
-  height: 70%;
-  top: 9%;
+  width: 86%;
+  height: 62%;
+  top: 5%;
   border-radius: 50%;
   background:
-    radial-gradient(circle at center, rgba(250, 210, 144, 0.25) 0%, rgba(232, 192, 172, 0.13) 43%, rgba(247, 244, 236, 0) 72%);
-  filter: blur(7px);
+    radial-gradient(circle at center, rgba(251, 198, 134, 0.34) 0%, rgba(245, 166, 150, 0.19) 42%, rgba(247, 244, 236, 0) 72%);
+  filter: blur(5px);
 }
 
 .intro-illustration img {
   position: relative;
-  width: 100%;
+  width: 92%;
   height: auto;
   object-fit: contain;
-  filter: saturate(0.88) contrast(0.95) brightness(1.025);
+  filter: saturate(0.96) contrast(0.98) brightness(1.05);
   animation: introSproutFloat 4.8s ease-in-out infinite;
   z-index: 1;
 }
@@ -115,7 +115,7 @@ h1, h2, p { margin: 0; }
 .intro-copy {
   width: 100%;
   text-align: center;
-  margin-top: -5px;
+  margin-top: 8px;
 }
 
 .intro-copy h1 {
@@ -136,9 +136,10 @@ h1, h2, p { margin: 0; }
 }
 
 .intro-actions {
-  width: auto;
+  width: 100%;
   margin-top: auto;
-  padding: 28px 0 8px;
+  padding-top: 38px;
+  text-align: center;
 }
 
 .intro-start-button {
@@ -191,11 +192,11 @@ h1, h2, p { margin: 0; }
   .intro-logo { font-size: 30px; }
   .intro-leaf { width: 30px; height: 27px; }
   .intro-leaf span { width: 21px; height: 11px; }
-  .intro-illustration { width: min(86%, 275px); margin-top: 8px; }
-  .intro-copy { margin-top: -10px; }
+  .intro-illustration { width: min(100%, 270px); margin-top: 16px; }
+  .intro-copy { margin-top: 0; }
   .intro-copy h1 { font-size: 22px; }
   .intro-copy p { margin-top: 10px; font-size: 14px; }
-  .intro-actions { margin-top: 12px; padding: 0; }
+  .intro-actions { margin-top: auto; padding-top: 24px; }
   .intro-start-button { min-height: 46px; font-size: 19px; }
 }
 
