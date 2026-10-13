@@ -333,10 +333,18 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         .map(record => record.missionId))]];
     }));
     setDoneMissions(restored);
-    setWaterExp((restored.water.length / resourceMissions.water.items.length) * 100);
-    setSunExp((restored.sun.length / resourceMissions.sun.items.length) * 100);
-    setLifeExp((restored.air.length / resourceMissions.air.items.length) * 100);
-    setSoilExp((restored.soil.length / resourceMissions.soil.items.length) * 100);
+    const levels = Object.fromEntries(Object.entries(resourceMissions).map(([kind, config]) => [
+      kind,
+      (restored[kind].length / config.items.length) * 100,
+    ]));
+    setWaterExp(levels.water);
+    sunAmountRef.current = levels.sun;
+    setSunExp(levels.sun);
+    airAmountRef.current = levels.air;
+    setLifeExp(levels.air);
+    const restoredSoilHeight = ((levels.soil / 100) * 8800) / soilTerrainCols.current.length;
+    soilTerrainCols.current.fill(restoredSoilHeight);
+    setSoilExp(levels.soil);
     historyHydratedRef.current = true;
   }, [missionHistoryLoading, missionRecords, resourceMissions]);
   useEffect(() => {
