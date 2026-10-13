@@ -1,8 +1,9 @@
 .loading-shell {
-  width: min(100%, 440px);
-  height: 100svh;
-  height: 100dvh;
-  min-height: 560px;
+  width: min(100%, 440px, calc(100dvh * 9 / 19.5));
+  height: auto;
+  min-height: 0;
+  max-height: 100dvh;
+  aspect-ratio: 9 / 19.5;
   margin: 0 auto;
   padding: max(54px, env(safe-area-inset-top, 0px)) 28px calc(36px + env(safe-area-inset-bottom, 0px));
   display: grid;
@@ -105,6 +106,10 @@
 @media (max-width: 360px) {
   .loading-shell { padding-left: 22px; padding-right: 22px; }
   .loading-message { font-size: 17px; }
+}
+
+@media (max-width: 440px) {
+  .loading-shell { width: 100%; height: 100dvh; max-height: none; aspect-ratio: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
