@@ -9,7 +9,7 @@
   -moz-osx-font-smoothing: grayscale;
 }
 body { margin: 0; min-width: 280px; }
-#root { width: 100%; min-height: 100svh; }
+#root { width: 100%; min-height: 100svh; display: grid; place-items: center; }
 button, input { font: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 button:focus-visible, input:focus-visible { outline: 3px solid #af702b; outline-offset: 4px; }
@@ -18,9 +18,10 @@ button, img { -webkit-user-select: none; user-select: none; }
 h1, h2, p { margin: 0; }
 
 .intro-shell {
-  width: min(100%, 440px);
-  min-height: 100svh;
-  min-height: 100dvh;
+  width: min(100%, 440px, calc(100dvh * 9 / 19.5));
+  height: auto;
+  max-height: 100dvh;
+  aspect-ratio: 9 / 19.5;
   margin: 0 auto;
   padding: max(108px, env(safe-area-inset-top, 0px)) 28px calc(34px + env(safe-area-inset-bottom, 0px));
   display: flex;
@@ -182,7 +183,7 @@ h1, h2, p { margin: 0; }
   50% { transform: translateY(-4px); }
 }
 
-.app-enter { animation: appEnter 260ms ease-out both; }
+.app-enter { width: 100%; animation: appEnter 260ms ease-out both; }
 @keyframes appEnter {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -210,6 +211,10 @@ h1, h2, p { margin: 0; }
   .intro-shell { padding-left: 22px; padding-right: 22px; }
   .intro-copy h1 { font-size: 22px; }
   .intro-copy p { font-size: 14px; }
+}
+
+@media (max-width: 440px) {
+  .intro-shell { width: 100%; height: 100dvh; max-height: none; aspect-ratio: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
