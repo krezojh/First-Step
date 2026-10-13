@@ -253,7 +253,7 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App({ onStageChange, currentHour, onOpenSettings, onMissionComplete }) {
+export default function App({ onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRequest, onMissionRequestHandled }) {
   const [stage, setStage] = useState(0);
   useEffect(() => { onStageChange?.(stage); }, [stage, onStageChange]);
 
@@ -308,6 +308,15 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const [photoMissionId, setPhotoMissionId] = useState(null);
   const [meditationOpen, setMeditationOpen] = useState(false);
   const [doneMissions, setDoneMissions] = useState(EMPTY_MISSIONS);
+  useEffect(() => {
+    if (!missionRequest) return;
+    const mission = PHOTO_MISSIONS[missionRequest.missionId];
+    if (mission) {
+      setOpenMission(mission.kind);
+      setPhotoMissionId(missionRequest.missionId);
+    }
+    onMissionRequestHandled?.(missionRequest.token);
+  }, [missionRequest, onMissionRequestHandled]);
   const missionFill = {
     water: { pending: pendingWaterRef, setFilling: setIsWaterFilling, filling: isWaterFilling, exp: waterExp },
     sun: { pending: pendingSunRef, setFilling: setIsSunFilling, filling: isSunFilling, exp: sunExp },
