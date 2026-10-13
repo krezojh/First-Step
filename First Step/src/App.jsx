@@ -324,25 +324,25 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
     soil: { pending: pendingSoilRef, setFilling: setIsSoilFilling, filling: isSoilFilling, exp: soilExp },
   };
 
-  // 미션 체크/해제 → 한 칸 몫을 채우거나 덜어낼 양으로 쌓아 두고, 각 뱃지 루프가 조금씩 흘려 넣는다
+  // 미션 완료 → 한 칸 몫을 채울 양으로 쌓아 두고, 각 뱃지 루프가 조금씩 흘려 넣는다
   const toggleMission = (kind, id, photo = null) => {
-    const willCheck = !doneMissions[kind].includes(id);
+    if (doneMissions[kind].includes(id)) return;
     setDoneMissions((prev) => ({
       ...prev,
-      [kind]: willCheck ? [...prev[kind], id] : prev[kind].filter((m) => m !== id),
+      [kind]: [...prev[kind], id],
     }));
     const { items } = RESOURCE_MISSIONS[kind];
-    if (willCheck) onMissionComplete?.(createMissionRecord({
+    onMissionComplete?.(createMissionRecord({
       missionId: id, kind, title: items.find(item => item.id === id).label, photo,
       method: photo ? 'photo' : id === 'meditate' ? 'timer' : 'manual',
     }));
     const share = 100 / items.length;
     const { pending, exp } = missionFill[kind];
-    if (willCheck && doneMissions[kind].length + 1 === items.length) {
+    if (doneMissions[kind].length + 1 === items.length) {
       // 마지막 미션은 오차 없이 끝까지 가득 채운다
       pending.current = 101 - exp;
     } else {
-      pending.current += willCheck ? share : -share;
+      pending.current += share;
     }
     missionFill[kind].setFilling(true);
   };
@@ -509,7 +509,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const badgeStatus = (kind) => {
     const { active, exp } = resourceControl[kind];
     if (active) return '사용 중, 눌러 중지';
-    if (given[kind]) return '이번 단계에 이미 줬어요';
+    if (given[kind]) return '이번 단계 완료';
     if (supplying[kind] && exp > 0) return '눌러 이어서 주기';
     if (exp >= 99) return '눌러 사용';
     return `눌러 ${RESOURCE_MISSIONS[kind].name} 미션 보기`;
@@ -518,7 +518,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const badgeAmount = (kind) => {
     const { active, exp } = resourceControl[kind];
     if (active) return '사용 중';
-    if (given[kind]) return '줬어요';
+    if (given[kind]) return '완료';
     return `${Math.round(exp)}%`;
   };
 
@@ -2076,8 +2076,9 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
                     return (
                       <li key={id}>
                         <label className="mission-item" data-done={isDone}>
-                          <input type="checkbox" checked={isDone} disabled={(PHOTO_MISSIONS[id]?.kind === openMission || (openMission === 'air' && id === 'meditate')) && isDone}
+                          <input type="checkbox" checked={isDone} disabled={isDone}
                             onChange={() => {
+                              if (isDone) return;
                               if (PHOTO_MISSIONS[id]?.kind === openMission) setPhotoMissionId(id);
                               else if (openMission === 'air' && id === 'meditate') setMeditationOpen(true);
                               else toggleMission(openMission, id);

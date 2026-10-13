@@ -74,6 +74,7 @@
 .mission-check { flex: none; width: 28px; height: 28px; filter: url(#crayon-texture); }
 .mission-label { font-size: 14px; font-weight: 600; color: #2c3a2a; transition: color 0.2s; }
 .mission-item[data-done="true"] .mission-label { color: #8d927f; text-decoration: line-through; text-decoration-color: var(--line, #a8c8e8); text-decoration-thickness: 2px; }
+.mission-item[data-done="true"] { cursor: default; }
 .mission-reward { margin-left: auto; display: grid; place-items: center; flex: none; width: 32px; height: 32px; filter: url(#crayon-texture); }
 .mission-item[data-done="true"] .mission-reward { opacity: 0.45; }
 .mission-hint { margin-top: 4px; font-size: 12px; color: #788070; text-align: center; }
