@@ -100,22 +100,29 @@ export function TermsScreen({ terms, onChange, onContinue, onBack }) {
   </main>;
 }
 
-export function AccountScreen({ initialAccount, onAuthenticated, onBack }) {
-  const [mode, setMode] = useState(initialAccount?.mode === 'login' ? 'login' : 'signup');
+export function AccountScreen({ initialAccount, initialMode, onAuthenticated, onBack }) {
+  const [mode, setMode] = useState(initialMode || (initialAccount?.mode === 'login' ? 'login' : 'signup'));
   const [email, setEmail] = useState(initialAccount?.email || '');
   const [displayName, setDisplayName] = useState(initialAccount?.displayName || '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const submit = event => {
+  const submit = async event => {
     event.preventDefault();
     const cleanEmail = email.trim();
     if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) return setError('이메일 주소를 확인해 주세요.');
     if (password.length < 8) return setError('비밀번호는 8자 이상 입력해 주세요.');
     if (mode === 'signup' && password !== confirmPassword) return setError('비밀번호가 서로 같지 않아요.');
     setError('');
-    onAuthenticated({ email: cleanEmail, displayName, mode });
+    setSubmitting(true);
+    try {
+      const result = await onAuthenticated({ email: cleanEmail, password, displayName, mode });
+      if (result?.error) setError(result.error);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const changeMode = next => { setMode(next); setError(''); setPassword(''); setConfirmPassword(''); };
@@ -140,15 +147,50 @@ export function AccountScreen({ initialAccount, onAuthenticated, onBack }) {
       <label><span>비밀번호</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} placeholder="8자 이상" /></label>
       {mode === 'signup' && <label><span>비밀번호 확인</span><input type="password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" placeholder="한 번 더 입력해 주세요" /></label>}
       {error && <p className="account-error" role="alert">{error}</p>}
-      <p className="account-prototype-note">현재는 인증 서버 연결 전 프로토타입이에요. 입력한 비밀번호는 저장하지 않아요.</p>
-      <button className="onboarding-primary" type="submit">{mode === 'signup' ? '가입하고 계속하기' : '로그인하고 계속하기'}</button>
+      <p className="account-prototype-note">비밀번호는 인증 서비스가 안전하게 처리하며 First Step이 따로 저장하지 않아요.</p>
+      <button className="onboarding-primary" type="submit" disabled={submitting}>{submitting ? '확인하고 있어요…' : mode === 'signup' ? '가입하고 계속하기' : '로그인하고 계속하기'}</button>
     </form>
+  </main>;
+}
+
+export function VerificationScreen({ email, message, onResend, onCheck, onBack }) {
+  const [status, setStatus] = useState(message || '');
+  const [busy, setBusy] = useState(false);
+
+  const run = async action => {
+    setBusy(true);
+    setStatus('');
+    try {
+      const result = await action();
+      if (result?.message) setStatus(result.message);
+      if (result?.error) setStatus(result.error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <main className="onboarding-shell" aria-label="이메일 인증">
+    <header className="onboarding-top"><BackButton onClick={onBack} /><BrandMark /><span className="onboarding-top-spacer" /></header>
+    <Progress current={2} />
+    <section className="verification-content">
+      <div className="verification-art" aria-hidden="true"><span>✉</span></div>
+      <p>이메일을 확인해 주세요</p>
+      <h1>인증 링크를<br />보내드렸어요</h1>
+      <span><strong>{email}</strong><br />메일의 버튼을 누른 뒤 돌아와 주세요.</span>
+    </section>
+    {status && <p className="verification-status" role="status">{status}</p>}
+    <div className="verification-actions">
+      <button className="onboarding-primary" type="button" disabled={busy} onClick={() => run(onCheck)}>인증 완료 확인</button>
+      <button className="onboarding-secondary" type="button" disabled={busy} onClick={() => run(onResend)}>인증 메일 다시 보내기</button>
+    </div>
   </main>;
 }
 
 export function EnvironmentScreen({ initialSelection, onContinue, onBack }) {
   const [selection, setSelection] = useState(Array.isArray(initialSelection) ? initialSelection : []);
   const [answered, setAnswered] = useState(initialSelection !== null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const noneSelected = answered && selection.length === 0;
 
   const toggle = id => {
@@ -156,6 +198,16 @@ export function EnvironmentScreen({ initialSelection, onContinue, onBack }) {
     setSelection(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   };
   const chooseNone = () => { setAnswered(true); setSelection([]); };
+  const submit = async () => {
+    setSubmitting(true);
+    setError('');
+    try {
+      const result = await onContinue(selection);
+      if (result?.error) setError(result.error);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return <main className="onboarding-shell environment-shell" aria-label="집 안 환경 설문">
     <header className="onboarding-top"><BackButton onClick={onBack} /><BrandMark /><span className="onboarding-top-spacer" /></header>
@@ -180,7 +232,8 @@ export function EnvironmentScreen({ initialSelection, onContinue, onBack }) {
       </label>
     </fieldset>
 
-    <div className="onboarding-actions"><button className="onboarding-primary" type="button" disabled={!answered} onClick={() => onContinue(selection)}>나의 꽃 만나러 가기</button></div>
+    {error && <p className="account-error environment-error" role="alert">{error}</p>}
+    <div className="onboarding-actions"><button className="onboarding-primary" type="button" disabled={!answered || submitting} onClick={submit}>{submitting ? '정원을 준비하고 있어요…' : '나의 꽃 만나러 가기'}</button></div>
   </main>;
 }
 

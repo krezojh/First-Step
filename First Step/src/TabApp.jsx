@@ -42,6 +42,7 @@ export function Icon({ name, ...props }) {
     accessibility: <><circle cx="12" cy="3" r="2"/><path d="m3 7 9 1 9-1v3l-6 1 3 11h-3l-3-7-3 7H6l3-11-6-1Z"/></>,
     settings: <><path d="m9 2-1 3-3 1-2 3 2 3-1 4 3 2 3-1 3 3 3-2v-3l4-2v-4l-3-1-1-4-4 1Z"/><circle cx="11" cy="11" r="3"/></>,
     info: <><circle cx="12" cy="12" r="10"/><path d="M12 11v7m0-12v1"/></>,
+    signout: <><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="m15 16 4-4-4-4m4 4H8"/></>,
     chevron: <path d="m9 4 8 8-8 8"/>,
     close: <path d="m6 6 12 12M6 18 18 6"/>,
   };
@@ -121,8 +122,8 @@ function Journal({ startedAt, days, stage, history }) {
   </div></>;
 }
 
-function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour }) {
-  const items = [['flower', 'leaf', '내 꽃 정보'], ['notifications', 'bell', '알림 설정'], ['accessibility', 'accessibility', '접근성 설정'], ['environment', 'settings', '환경 설정'], ['about', 'info', '앱 정보']];
+function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut }) {
+  const items = [['flower', 'leaf', '내 꽃 정보'], ['notifications', 'bell', '알림 설정'], ['accessibility', 'accessibility', '접근성 설정'], ['environment', 'settings', '환경 설정'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
   const title = items.find(([id]) => id === panel)?.[2];
   const openGarden = () => { setPanel(null); onGarden(); };
   return <><Brand onSettings={() => setPanel('environment')} /><div className="fs-page-body">
@@ -143,10 +144,11 @@ function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPan
       </label>}
     </>}
     {panel === 'about' && <><p><strong>First Step · 0.1</strong></p><p>작은 한 걸음에서 당신의 꽃이 자라기 시작해요.</p><p className="fs-detail-note">현재는 프로토타입이에요. 꽃 화면의 미션 완료 기록과 인증 사진, 함께한 날짜와 글씨 크기 설정은 이 기기에 저장돼요.</p></>}
+    {panel === 'signout' && <><p>이 기기에서 로그아웃할까요?</p><p className="fs-detail-note">저장된 정원과 설문 결과는 계정에 남아 있어요.</p><button type="button" className="fs-primary" onClick={onSignOut}>로그아웃</button></>}
   </Dialog>}</>;
 }
 
-export default function TabApp({ unavailableEnvironment = [] }) {
+export default function TabApp({ unavailableEnvironment = [], onSignOut }) {
   const [tab, setTab] = useState('flower');
   const history = useMissionHistory();
   const [missionRequest, setMissionRequest] = useState(null);
@@ -186,7 +188,7 @@ export default function TabApp({ unavailableEnvironment = [] }) {
       {tab !== 'flower' && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'missions' && <Missions history={history} onStartMission={startMission} unavailableEnvironment={unavailableEnvironment} />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}
-        {tab === 'me' && <Profile days={days} stage={stage} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} />}
+        {tab === 'me' && <Profile days={days} stage={stage} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} onSignOut={onSignOut} />}
       </main>}
     </div>
     <nav className="fs-bottom-nav" aria-label="하단 메뉴">{TABS.map(([id, label]) => <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon name={id} /><span>{label}</span></button>)}</nav>

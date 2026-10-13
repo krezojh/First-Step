@@ -9,6 +9,7 @@ import {
   normalizeOnboardingState,
   readOnboardingState,
   setTerms,
+  waitForEmailVerification,
   writeOnboardingState,
 } from '../shared/onboardingState.js';
 
@@ -44,6 +45,18 @@ test('selecting 해당 없음 is stored as an answered empty selection', () => {
   state = completeOnboarding(state, [], now);
   assert.equal(state.step, 'complete');
   assert.deepEqual(state.environment, []);
+});
+
+test('email confirmation is a resumable step and passwords never enter saved state', () => {
+  let state = acceptTerms(setTerms(createOnboardingState(), allTerms), now);
+  state = waitForEmailVerification(state, ' NEW@Example.com ');
+  assert.equal(getResumeStep(state), 'verify');
+  assert.equal(state.pendingEmail, 'new@example.com');
+  assert.equal(JSON.stringify(state).includes('password'), false);
+
+  state = authenticate(state, { email: state.pendingEmail, mode: 'signup' }, now);
+  assert.equal(getResumeStep(state), 'environment');
+  assert.equal(state.pendingEmail, null);
 });
 
 test('completed signed-in users resume as complete after storage round trip', () => {
