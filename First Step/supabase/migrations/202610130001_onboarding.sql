@@ -5,6 +5,7 @@ create table if not exists public.profiles (
   display_name text check (display_name is null or char_length(display_name) <= 20),
   missing_environment text[] not null default '{}',
   onboarding_completed_at timestamptz,
+  onboarding_version smallint not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint profiles_valid_environment

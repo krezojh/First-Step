@@ -13,11 +13,14 @@ Never put a secret key or `service_role` key in a `VITE_` variable.
 
 ## 2. Database
 
-In the Supabase SQL Editor, run:
+In the Supabase SQL Editor, run every file in numeric order:
 
-`supabase/migrations/202610130001_onboarding.sql`
+1. `supabase/migrations/202610130001_onboarding.sql`
+2. `supabase/migrations/202610130002_mission_completions.sql`
 
-This creates the user-owned `profiles` and `user_consents` tables and enables Row Level Security.
+This creates the user-owned `profiles`, `user_consents`, and `mission_completions` tables and enables Row Level Security.
+
+Mission completion metadata is synchronized to the account. Verification photos remain only in the current browser until the privacy and AI-processing policy is finalized.
 
 ## 3. Email authentication
 

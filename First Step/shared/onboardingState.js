@@ -1,5 +1,5 @@
 export const ONBOARDING_STORAGE_KEY = 'first-step:onboarding:v1';
-export const ONBOARDING_VERSION = 1;
+export const ONBOARDING_VERSION = 2;
 
 export const TERM_IDS = ['service', 'privacy', 'ai'];
 export const ENVIRONMENT_IDS = ['window', 'sunlight', 'plant'];
@@ -22,6 +22,7 @@ export function normalizeOnboardingState(value) {
   const terms = Object.fromEntries(TERM_IDS.map(id => [id, value.terms?.[id] === true]));
   const account = value.account && typeof value.account === 'object' && typeof value.account.email === 'string'
     ? {
+        userId: typeof value.account.userId === 'string' ? value.account.userId : null,
         email: value.account.email,
         displayName: typeof value.account.displayName === 'string' ? value.account.displayName : '',
         mode: value.account.mode === 'login' ? 'login' : 'signup',
@@ -66,6 +67,7 @@ export function authenticate(state, account, now = new Date()) {
     step: 'environment',
     pendingEmail: null,
     account: {
+      userId: typeof account.userId === 'string' ? account.userId : null,
       email: account.email.trim().toLowerCase(),
       displayName: account.displayName?.trim() || '',
       mode: account.mode === 'login' ? 'login' : 'signup',

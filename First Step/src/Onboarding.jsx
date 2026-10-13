@@ -100,7 +100,7 @@ export function TermsScreen({ terms, onChange, onContinue, onBack }) {
   </main>;
 }
 
-export function AccountScreen({ initialAccount, initialMode, onAuthenticated, onBack }) {
+export function AccountScreen({ initialAccount, initialMode, onAuthenticated, onBack, onModeChange }) {
   const [mode, setMode] = useState(initialMode || (initialAccount?.mode === 'login' ? 'login' : 'signup'));
   const [email, setEmail] = useState(initialAccount?.email || '');
   const [displayName, setDisplayName] = useState(initialAccount?.displayName || '');
@@ -125,7 +125,13 @@ export function AccountScreen({ initialAccount, initialMode, onAuthenticated, on
     }
   };
 
-  const changeMode = next => { setMode(next); setError(''); setPassword(''); setConfirmPassword(''); };
+  const changeMode = next => {
+    if (onModeChange?.(next) === false) return;
+    setMode(next);
+    setError('');
+    setPassword('');
+    setConfirmPassword('');
+  };
 
   return <main className="onboarding-shell" aria-label={mode === 'signup' ? '회원가입' : '로그인'}>
     <header className="onboarding-top"><BackButton onClick={onBack} /><BrandMark /><span className="onboarding-top-spacer" /></header>

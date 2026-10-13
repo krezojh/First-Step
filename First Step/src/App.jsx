@@ -253,7 +253,7 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App({ onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
+export default function App({ onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRecords = [], missionHistoryLoading = false, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
   const resourceMissions = useMemo(() => {
     const blocked = new Set(unavailableEnvironment);
     return Object.fromEntries(Object.entries(RESOURCE_MISSIONS).map(([kind, config]) => [kind, {
@@ -315,7 +315,30 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const [photoMissionId, setPhotoMissionId] = useState(null);
   const [meditationOpen, setMeditationOpen] = useState(false);
   const [doneMissions, setDoneMissions] = useState(EMPTY_MISSIONS);
+  const historyHydratedRef = useRef(false);
   const [rewardedResource, setRewardedResource] = useState(null);
+  useEffect(() => {
+    if (missionHistoryLoading || historyHydratedRef.current) return;
+    const now = new Date();
+    const isToday = value => {
+      const date = new Date(value);
+      return date.getFullYear() === now.getFullYear()
+        && date.getMonth() === now.getMonth()
+        && date.getDate() === now.getDate();
+    };
+    const restored = Object.fromEntries(Object.entries(resourceMissions).map(([kind, config]) => {
+      const validIds = new Set(config.items.map(item => item.id));
+      return [kind, [...new Set(missionRecords
+        .filter(record => record.kind === kind && isToday(record.completedAt) && validIds.has(record.missionId))
+        .map(record => record.missionId))]];
+    }));
+    setDoneMissions(restored);
+    setWaterExp((restored.water.length / resourceMissions.water.items.length) * 100);
+    setSunExp((restored.sun.length / resourceMissions.sun.items.length) * 100);
+    setLifeExp((restored.air.length / resourceMissions.air.items.length) * 100);
+    setSoilExp((restored.soil.length / resourceMissions.soil.items.length) * 100);
+    historyHydratedRef.current = true;
+  }, [missionHistoryLoading, missionRecords, resourceMissions]);
   useEffect(() => {
     if (!rewardedResource) return undefined;
     const timer = setTimeout(() => setRewardedResource(null), 850);

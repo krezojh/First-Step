@@ -148,9 +148,9 @@ function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPan
   </Dialog>}</>;
 }
 
-export default function TabApp({ unavailableEnvironment = [], onSignOut }) {
+export default function TabApp({ userId, unavailableEnvironment = [], onSignOut }) {
   const [tab, setTab] = useState('flower');
-  const history = useMissionHistory();
+  const history = useMissionHistory(userId);
   const [missionRequest, setMissionRequest] = useState(null);
   const [profilePanel, setProfilePanel] = useState(null);
   const [useRealTime, setUseRealTime] = useState(true);
@@ -184,7 +184,7 @@ export default function TabApp({ unavailableEnvironment = [], onSignOut }) {
   const stage = gardenStage;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     <div className="fs-content" ref={pageRef}>
-      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
+      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} missionRecords={history.records} missionHistoryLoading={history.loading} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
       {tab !== 'flower' && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'missions' && <Missions history={history} onStartMission={startMission} unavailableEnvironment={unavailableEnvironment} />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}
