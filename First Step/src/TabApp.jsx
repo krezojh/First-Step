@@ -7,7 +7,52 @@ import ResourceIcon from './ResourceIcon.jsx';
 import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 
 const TABS = [ ['flower', '꽃'], ['missions', '미션'], ['journal', '기록'], ['me', '나'] ];
+// 예전 사진 미션 목록. 이제 미션 탭에서 요소 뱃지를 눌러 고르므로 꺼 두었다.
+const SHOW_LEGACY_MISSION_LIST = false;
 const STAGES = ['씨앗', '새싹', '성장', '꽃봉오리', '개화'];
+// 꽃 그림은 직접 그린 SVG. App.jsx의 FLOWERS와 id를 맞춘다
+const FLOWER_ART = {
+  crocus: (
+    <svg viewBox="0 0 72 72" aria-hidden="true">
+      <path d="M36 68V32" stroke="#7aa05c" strokeWidth="3" strokeLinecap="round" fill="none" />
+      <path d="M33 64c-9-4-13-12-13-23 9 3 14 11 13 23z" fill="#9cc47a" />
+      <path d="M39 62c8-4 12-12 11-22-8 3-12 11-11 22z" fill="#b6d697" />
+      <path d="M26 30c0-9 4-17 10-21 6 4 10 12 10 21 0 7-4 12-10 12s-10-5-10-12z" fill="#9b7ad1" />
+      <path d="M26 30c-4-6-8-4-9 2-1 7 4 13 10 14 0-5 0-11-1-16z" fill="#8768c4" />
+      <path d="M46 30c4-6 8-4 9 2 1 7-4 13-10 14 0-5 0-11 1-16z" fill="#b093e0" />
+      <path d="M36 13c2 6 3 13 3 21" stroke="#efe6ff" strokeWidth="2" strokeLinecap="round" fill="none" />
+    </svg>
+  ),
+  daisy: (
+    <svg viewBox="0 0 72 72" aria-hidden="true">
+      <path d="M36 68V40" stroke="#7aa05c" strokeWidth="3" strokeLinecap="round" fill="none" />
+      <path d="M33 62c-8-3-12-10-12-18 8 2 13 9 12 18z" fill="#9cc47a" />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
+        <ellipse key={angle} cx="36" cy="17" rx="5.5" ry="13" fill="#fdfbf5"
+          stroke="#e3dcc7" strokeWidth="1.3" transform={`rotate(${angle} 36 32)`} />
+      ))}
+      <circle cx="36" cy="32" r="8" fill="#f0bf49" />
+      <circle cx="36" cy="32" r="4" fill="#e0a92f" />
+    </svg>
+  ),
+  anemone: (
+    <svg viewBox="0 0 72 72" aria-hidden="true">
+      <path d="M36 68V42" stroke="#7aa05c" strokeWidth="3" strokeLinecap="round" fill="none" />
+      <path d="M39 62c8-3 12-10 11-18-8 2-12 9-11 18z" fill="#9cc47a" />
+      {[0, 60, 120, 180, 240, 300].map((angle) => (
+        <ellipse key={angle} cx="36" cy="18" rx="8.5" ry="13.5" fill="#d9536a"
+          stroke="#bb4157" strokeWidth="1.3" transform={`rotate(${angle} 36 32)`} />
+      ))}
+      <circle cx="36" cy="32" r="7.5" fill="#2f2b3c" />
+      <circle cx="36" cy="32" r="3.2" fill="#6d6684" />
+    </svg>
+  ),
+};
+const FLOWER_CHOICES = [
+  { id: 'crocus', name: '크로커스' },
+  { id: 'daisy', name: '데이지' },
+  { id: 'anemone', name: '아네모네' },
+];
 const PHOTO_MISSION_META = {
   drink: { description: '물이 담긴 컵이나 텀블러를 보여주세요' },
   brush: { description: '칫솔모에 치약이나 거품이 보이면 돼요' },
@@ -122,18 +167,18 @@ function Journal({ startedAt, days, stage, history }) {
   </div></>;
 }
 
-function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut }) {
+function Profile({ days, stage, flowerName, onChangeFlower, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut }) {
   const items = [['flower', 'leaf', '내 꽃 정보'], ['notifications', 'bell', '알림 설정'], ['accessibility', 'accessibility', '접근성 설정'], ['environment', 'settings', '환경 설정'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
   const title = items.find(([id]) => id === panel)?.[2];
   const openGarden = () => { setPanel(null); onGarden(); };
   return <><Brand onSettings={() => setPanel('environment')} /><div className="fs-page-body">
     <h1>나의 작은 정원</h1><p className="fs-subtitle">내가 편한 방식으로 함께해요.</p>
-    <section className="fs-profile-card" aria-label="내 프로필"><Art kind="avatar" /><div><h2>작은 정원사</h2><p>함께한 지 {days}일</p><p>나의 꽃 · {STAGES[stage]}</p></div></section>
+    <section className="fs-profile-card" aria-label="내 프로필"><Art kind="avatar" /><div><h2>작은 정원사</h2><p>함께한 지 {days}일</p><p>{flowerName} · {STAGES[stage]}</p></div></section>
     <div className="fs-settings-list">{items.map(([id, icon, label]) => <button type="button" key={id} onClick={() => setPanel(id)}><Icon name={icon} /><span>{label}</span><Icon name="chevron" /></button>)}</div>
     <footer className="fs-profile-footer"><p className="fs-handwritten">쉬어가도, 꽃은 여기 있을게요. <Icon name="leaf" /></p><p className="fs-version">First Step · 0.1</p></footer>
   </div>
   {panel && <Dialog title={title} onClose={() => setPanel(null)}>
-    {panel === 'flower' && <><Art kind={`stage-${stage}`} className="fs-detail-art" /><p>지금 나의 꽃은 <strong>{STAGES[stage]}</strong> 단계예요.</p><p>물, 공기, 흙, 햇빛과 함께 천천히 자라나요.</p><button type="button" className="fs-primary" onClick={openGarden}>내 꽃 만나러 가기</button></>}
+    {panel === 'flower' && <><Art kind={`stage-${stage}`} className="fs-detail-art" /><p>지금 나의 <strong>{flowerName}</strong>은 <strong>{STAGES[stage]}</strong> 단계예요.</p><p>물, 햇빛, 공기와 함께 천천히 자라나요.</p><button type="button" className="fs-primary" onClick={openGarden}>내 꽃 만나러 가기</button><button type="button" className="fs-text-button" onClick={onChangeFlower}>다른 꽃 고르기</button><p className="fs-detail-note">꽃을 바꿔도 지금까지 자란 단계는 그대로예요.</p></>}
     {panel === 'notifications' && <><p>알림 기능을 준비하고 있어요.</p><p className="fs-detail-note">지금은 앱에서 알림을 보내지 않아요. 내가 편한 시간에 찾아와 주세요.</p></>}
     {panel === 'accessibility' && <><label className="fs-setting-toggle"><span>큰 글씨로 보기</span><input type="checkbox" checked={largeText} onChange={e => setLargeText(e.target.checked)} /></label><p className="fs-detail-note">미션, 기록, 나 화면의 글씨 크기를 키워요.</p></>}
     {panel === 'environment' && <>
@@ -148,6 +193,25 @@ function Profile({ days, stage, largeText, setLargeText, onGarden, panel, setPan
   </Dialog>}</>;
 }
 
+function FlowerPicker({ onPick }) {
+  return <div className="fs-shell"><main className="fs-page fs-page-picker" aria-label="꽃 고르기">
+    <Brand />
+    <div className="fs-page-body">
+      <h1>어떤 꽃을<br />키워볼까요?</h1>
+      <p className="fs-subtitle">꽃마다 가장 많이 필요한 것이 달라요.</p>
+      <div className="fs-flower-list">
+        {FLOWER_CHOICES.map(item => (
+          <button type="button" key={item.id} className="fs-flower-card"
+            aria-label={`${item.name} 고르기`} onClick={() => onPick(item.id)}>
+            {FLOWER_ART[item.id]}
+            <strong>{item.name}</strong>
+          </button>
+        ))}
+      </div>
+    </div>
+  </main></div>;
+}
+
 export default function TabApp({ userId, unavailableEnvironment = [], onSignOut }) {
   const [tab, setTab] = useState('flower');
   const history = useMissionHistory(userId);
@@ -158,7 +222,6 @@ export default function TabApp({ userId, unavailableEnvironment = [], onSignOut 
   const navigate = nextTab => { setProfilePanel(null); setTab(nextTab); };
   const startMission = missionId => {
     setMissionRequest({ missionId, token: `${missionId}-${Date.now()}` });
-    navigate('flower');
   };
   const openEnvironment = () => { setProfilePanel('environment'); setTab('me'); };
   useEffect(() => {
@@ -172,6 +235,7 @@ export default function TabApp({ userId, unavailableEnvironment = [], onSignOut 
     return () => clearInterval(interval);
   }, [useRealTime]);
   const [gardenStage, setGardenStage] = useState(0);
+  const [flower, setFlower] = useSaved('first-step:flower', null, value => value === null || typeof value === 'string');
   const [startedAt] = useSaved('first-step:started-at', new Date().toISOString(), value => typeof value === 'string' && Number.isFinite(Date.parse(value)));
   const [largeText, setLargeText] = useSaved('first-step:large-text', false, value => typeof value === 'boolean');
   const pageRef = useRef(null);
@@ -182,13 +246,14 @@ export default function TabApp({ userId, unavailableEnvironment = [], onSignOut 
   const calendarDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   const days = Math.max(1, Math.floor((calendarDay(today) - calendarDay(firstDay)) / 86400000) + 1);
   const stage = gardenStage;
+  if (!flower) return <FlowerPicker onPick={setFlower} />;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     <div className="fs-content" ref={pageRef}>
-      <Activity mode={tab === 'flower' ? 'visible' : 'hidden'}><div className="fs-garden"><App missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} missionRecords={history.records} missionHistoryLoading={history.loading} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
-      {tab !== 'flower' && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
+      <Activity mode={tab === 'flower' || tab === 'missions' ? 'visible' : 'hidden'}><div className="fs-garden" data-view={tab}><App view={tab === 'missions' ? 'missions' : 'flower'} flower={flower} missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} missionRecords={history.records} missionHistoryLoading={history.loading} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
+      {tab !== 'flower' && (tab !== 'missions' || SHOW_LEGACY_MISSION_LIST) && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'missions' && <Missions history={history} onStartMission={startMission} unavailableEnvironment={unavailableEnvironment} />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}
-        {tab === 'me' && <Profile days={days} stage={stage} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} onSignOut={onSignOut} />}
+        {tab === 'me' && <Profile days={days} stage={stage} flowerName={FLOWER_CHOICES.find(item => item.id === flower)?.name ?? '나의 꽃'} onChangeFlower={() => { setProfilePanel(null); setFlower(null); }} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} onSignOut={onSignOut} />}
       </main>}
     </div>
     <nav className="fs-bottom-nav" aria-label="하단 메뉴">{TABS.map(([id, label]) => <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon name={id} /><span>{label}</span></button>)}</nav>

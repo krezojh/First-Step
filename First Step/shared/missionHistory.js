@@ -53,3 +53,4 @@ async function transact(userId, mode, operation) {
 
 export const readMissionRecords = userId => transact(userId, 'readonly', store => store.getAll());
 export const saveMissionRecord = (record, userId) => transact(userId, 'readwrite', store => store.put(record));
+export const clearMissionRecords = userId => transact(userId, 'readwrite', store => store.clear());

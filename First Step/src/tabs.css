@@ -20,6 +20,8 @@
 .fs-content::-webkit-scrollbar { width: 0; height: 0; }
 .fs-garden { height: 100%; }
 .fs-garden .app-shell { height: 100%; min-height: 0; overflow: visible; box-shadow: none; }
+.fs-garden[data-view="missions"] { height: 100%; }
+.fs-garden[data-view="missions"] .app-shell { height: 100%; min-height: 0; overflow: hidden; }
 .fs-page { min-height: 100%; display: flex; flex-direction: column; font-size: 16px; line-height: 1.5; }
 .fs-brand { display: flex; justify-content: space-between; align-items: center; flex: none; padding: calc(22px + env(safe-area-inset-top, 0px)) 24px 22px; min-height: 86px; }
 .fs-brand > span { display: flex; align-items: center; gap: 10px; font-family: 'Comic Sans MS', 'Segoe Print', cursive; font-size: 28px; font-weight: 600; letter-spacing: 1px; color: #476955; }
@@ -37,6 +39,13 @@
 .fs-ai-notice strong { display: block; font-size: 14px; }
 .fs-ai-notice p { margin-top: 2px; color: #66716a; font-size: 12px; line-height: 1.45; word-break: keep-all; }
 .fs-mission-list { display: grid; gap: 12px; }
+/* 꽃 고르기 */
+.fs-flower-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
+.fs-flower-card { display: grid; justify-items: center; gap: 10px; padding: 16px 8px 14px; border: 1.5px solid #e4e2d8; border-radius: 20px; background: #fffdf8; }
+.fs-flower-card:hover { border-color: #bcd0b4; background: #fbfdf6; }
+.fs-flower-card:active { transform: translateY(1px); }
+.fs-flower-card svg { width: 100%; max-width: 76px; height: auto; }
+.fs-flower-card strong { font-size: 16px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
 .fs-mission-card { border: 1.5px solid #e4e2d8; border-radius: 19px; padding: 16px 14px 13px; background: #fffdf8; }
 .fs-mission-card.is-complete { border-color: #d4dfca; background: #f4f6ed; }
 .fs-mission-card-head { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 11px; }

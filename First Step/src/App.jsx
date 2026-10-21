@@ -164,8 +164,8 @@ const TRICKLE_DROPS = [
   { id: 'td-4', startX: 155, startY: 130, endY: 340, delay: 1.3, duration: 1.9 },
 ];
 
-// 원소 뱃지 미션: 하나 완수할 때마다 뱃지가 (1 / 미션 수)만큼 차오른다
-// column: 뱃지 그리드에서의 칸 위치 (말풍선 꼬리 위치)
+// 원소 뱃지 미션: 하나 완수할 때마다 뱃지가 (1 / 그릇 칸수)만큼 차오른다
+// column: 뱃지 그리드에서의 칸 위치
 const RESOURCE_MISSIONS = {
   water: {
     name: '물', column: 0, ...RESOURCE_THEMES.water,
@@ -191,14 +191,6 @@ const RESOURCE_MISSIONS = {
       { id: 'song', label: '노래 듣기' },
     ],
   },
-  soil: {
-    name: '흙', column: 3, ...RESOURCE_THEMES.soil,
-    items: [
-      { id: 'bed', label: '이불 개기' },
-      { id: 'copy', label: '문구 따라쓰기' },
-      { id: 'puzzle', label: '퍼즐 맞추기' },
-    ],
-  },
 };
 // 받침 유무에 맞춰 조사를 붙인다 (물이/공기가, 햇빛을/공기를)
 const withJosa = (word, withBatchim, withoutBatchim) => {
@@ -209,6 +201,25 @@ const withJosa = (word, withBatchim, withoutBatchim) => {
 const RESOURCE_KINDS = Object.keys(RESOURCE_MISSIONS);
 const EMPTY_MISSIONS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, []]));
 const EMPTY_FLAGS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, false]));
+const EMPTY_COUNTS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, 0]));
+// ── 공급·그릇 표 ────────────────────────────────────────────────
+// 단계별 공급 합계: 2 · 3 · 4 · 5 · 6 = 20회
+// 단계별 그릇 칸수: 1 · 2 · 2 · 3 · 3
+// 단계별 미션 수  = 공급 × 그릇 = 2 + 6 + 8 + 15 + 18 = 49개
+const VESSEL = [1, 2, 2, 3, 3];
+// 요소를 역할(주/둘째/막내)로 두고, 꽃마다 어떤 요소가 그 역할을 맡는지만 바꾼다.
+// 열 = 단계(씨앗→개화). 모든 열은 단조 비감소이고, 한 번 열린 요소는 닫히지 않는다.
+const SUPPLY_SHAPE = {
+  main: [2, 2, 2, 2, 2],   // 합 10회 · 미션 22개
+  second: [0, 1, 1, 2, 2], // 합 6회  · 미션 16개
+  third: [0, 0, 1, 1, 2],  // 합 4회  · 미션 11개
+};
+const FLOWERS = {
+  crocus: { name: '크로커스', main: 'water', second: 'air', third: 'sun' },
+  daisy: { name: '데이지', main: 'sun', second: 'water', third: 'air' },
+  anemone: { name: '아네모네', main: 'air', second: 'water', third: 'sun' },
+};
+const ROLES = ['main', 'second', 'third'];
 
 const STAGE_NAMES = ['🫘 씨앗 단계', '🌱 새싹 단계', '🌿 성장 단계', '🌷 꽃봉오리 단계', '🌸 개화 단계'];
 const LAST_STAGE = STAGE_NAMES.length - 1;
@@ -253,7 +264,7 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App({ onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRecords = [], missionHistoryLoading = false, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
+export default function App({ view = 'flower', flower = 'crocus', children, onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRecords = [], missionHistoryLoading = false, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
   const resourceMissions = useMemo(() => {
     const blocked = new Set(unavailableEnvironment);
     return Object.fromEntries(Object.entries(RESOURCE_MISSIONS).map(([kind, config]) => [kind, {
@@ -269,7 +280,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const [isSunActive, setIsSunActive] = useState(false);
   const isChargingSunRef = useRef(false);
   const sunAmountRef = useRef(0);
-  const sunCanvasRef = useRef(null);
+  const [sunCanvas, setSunCanvas] = useState(null);
   const sunFlareParticles = useRef([]);
   const [isSunFilling, setIsSunFilling] = useState(false);
   const pendingSunRef = useRef(0);
@@ -293,7 +304,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
   const [isWindActive, setIsWindActive] = useState(false);
   const isBlowingUpdraftRef = useRef(false);
   const airAmountRef = useRef(0);
-  const balloonCanvasRef = useRef(null);
+  const [balloonCanvas, setBalloonCanvas] = useState(null);
   const balloonParticles = useRef([]);
   const [isAirFilling, setIsAirFilling] = useState(false);
   const pendingAirRef = useRef(0);
@@ -335,16 +346,13 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
     setDoneMissions(restored);
     const levels = Object.fromEntries(Object.entries(resourceMissions).map(([kind, config]) => [
       kind,
-      (restored[kind].length / config.items.length) * 100,
+      Math.min(100, (restored[kind].length / (VESSEL[stageRef.current] ?? config.items.length)) * 100),
     ]));
     setWaterExp(levels.water);
     sunAmountRef.current = levels.sun;
     setSunExp(levels.sun);
     airAmountRef.current = levels.air;
     setLifeExp(levels.air);
-    const restoredSoilHeight = ((levels.soil / 100) * 8800) / soilTerrainCols.current.length;
-    soilTerrainCols.current.fill(restoredSoilHeight);
-    setSoilExp(levels.soil);
     historyHydratedRef.current = true;
   }, [missionHistoryLoading, missionRecords, resourceMissions]);
   useEffect(() => {
@@ -380,9 +388,9 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       missionId: id, kind, title: items.find(item => item.id === id).label, photo,
       method: photo ? 'photo' : id === 'meditate' ? 'timer' : 'manual',
     }));
-    const share = 100 / items.length;
+    const share = 100 / vesselSize;
     const { pending, exp } = missionFill[kind];
-    if (doneMissions[kind].length + 1 === items.length) {
+    if (doneMissions[kind].length + 1 >= vesselSize) {
       // 마지막 미션은 오차 없이 끝까지 가득 채운다
       pending.current = 101 - exp;
     } else {
@@ -498,10 +506,19 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
 
   // [성장] 한 단계에서 네 원소를 각각 한 번씩 끝까지 주면 다음 단계로 자란다
   // supplying: 가득 채워 주기 시작한 원소 (도중에 멈춰도 이어서 줄 수 있음)
-  // given: 이번 단계에 이미 다 준 원소
+  // given: 이번 단계에 그 원소를 몇 번 주었는지
   const [supplying, setSupplying] = useState(EMPTY_FLAGS);
-  const [given, setGiven] = useState(EMPTY_FLAGS);
-  const givenCount = Object.values(given).filter(Boolean).length;
+  const [given, setGiven] = useState(EMPTY_COUNTS);
+  const flowerDef = FLOWERS[flower] ?? FLOWERS.crocus;
+  // 요소 → 역할(main/second/third). 뱃지 순서와 공급 횟수가 여기서 나온다
+  const roleOf = (kind) => ROLES.find((role) => flowerDef[role] === kind) ?? 'third';
+  const orderOf = (kind) => ROLES.indexOf(roleOf(kind));
+  const supplyNeeded = (kind) => SUPPLY_SHAPE[roleOf(kind)][stage] ?? 0;
+  const supplyLocked = (kind) => supplyNeeded(kind) === 0;
+  const supplyDone = (kind) => given[kind] >= supplyNeeded(kind);
+  const vesselSize = VESSEL[stage] ?? 1;
+  const givenCount = RESOURCE_KINDS.filter(supplyDone).length;
+
   const isFullyGrown = stage === LAST_STAGE;
 
   const resourceControl = {
@@ -523,9 +540,8 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       (kind) => supplying[kind] && !status[kind][1] && status[kind][0] <= 0.5
     );
     if (!finished.length) return;
-    const flags = Object.fromEntries(finished.map((kind) => [kind, true]));
     setSupplying((prev) => ({ ...prev, ...Object.fromEntries(finished.map((kind) => [kind, false])) }));
-    setGiven((prev) => ({ ...prev, ...flags }));
+    setGiven((prev) => ({ ...prev, ...Object.fromEntries(finished.map((kind) => [kind, (prev[kind] || 0) + 1])) }));
   }, [supplying, waterExp, isWaterActive, sunExp, isSunActive, lifeExp, isWindActive, soilExp, isSoilActive]);
 
   // 네 원소를 다 받으면 잠시 뒤 자동으로 성장 (마지막 단계에서는 그대로 머문다)
@@ -533,57 +549,77 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
     if (givenCount < RESOURCE_KINDS.length || isFullyGrown) return;
     const timer = setTimeout(() => {
       goToStage(stageRef.current + 1);
-      setGiven(EMPTY_FLAGS);
+      setGiven(EMPTY_COUNTS);
     }, 700);
     return () => clearTimeout(timer);
   }, [givenCount, isFullyGrown, goToStage]);
 
+  // 요소를 고르지 않았을 때 보여 줄 추천 미션 3개 — 날짜로 고정해 하루 동안 같은 것이 뜬다
+  const recommendedMissions = useMemo(() => {
+    const now = new Date();
+    const seed = now.getFullYear() * 372 + now.getMonth() * 31 + now.getDate();
+    const pool = [];
+    RESOURCE_KINDS.forEach((kind) => {
+      const need = SUPPLY_SHAPE[roleOf(kind)][stage];
+      if (need > 0 && given[kind] >= need) return;
+      if (doneMissions[kind].length >= (VESSEL[stage] ?? 1)) return;
+      resourceMissions[kind].items.forEach((item) => {
+        if (!doneMissions[kind].includes(item.id)) pool.push({ kind, ...item });
+      });
+    });
+    return pool
+      .map((item, i) => ({ item, order: ((i + 1) * 9301 + seed * 49297) % 233280 }))
+      .sort((a, b) => a.order - b.order)
+      .slice(0, 3)
+      .map((row) => row.item);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [given, doneMissions, resourceMissions, stage, flower]);
+
   const handleBadgeClick = (kind) => {
     const { active, setActive, exp, onPause } = resourceControl[kind];
     if (active) { setActive(false); onPause?.(); }
-    else if (given[kind]) return;
+    // 이번 단계에 아직 필요 없는 요소도 미션은 열린다. 그릇에 모아 두었다가 다음 단계에 준다
+    else if (supplyLocked(kind)) setOpenMission((open) => (open === kind ? null : kind));
+    else if (supplyDone(kind)) return;
     else if (supplying[kind] && exp > 0) setActive(true);
     else if (exp >= 99) {
       setActive(true);
       setSupplying((prev) => ({ ...prev, [kind]: true }));
       resetMissions(kind);
     }
+    // 꽃 페이지의 뱃지는 '주기' 전용. 미션 목록은 미션 탭에서만 연다
+    else if (view !== 'missions') return;
     else setOpenMission((open) => (open === kind ? null : kind));
   };
+
+  // 추천 카드와 미션 목록 체크박스가 같은 경로를 쓴다
+  const startMissionItem = (kind, id) => {
+    if (doneMissions[kind].includes(id)) return;
+    if (PHOTO_MISSIONS[id]?.kind === kind) setPhotoMissionId(id);
+    else if (kind === 'air' && id === 'meditate') setMeditationOpen(true);
+    else toggleMission(kind, id);
+  };
+
 
   const badgeStatus = (kind) => {
     const { active, exp } = resourceControl[kind];
     if (active) return '사용 중, 눌러 중지';
-    if (given[kind]) return '이번 단계 완료';
+    if (supplyLocked(kind)) return `아직 줄 수 없어요, 눌러 ${resourceMissions[kind].name} 미션 보기`;
+    if (supplyDone(kind)) return '이번 단계 완료';
     if (supplying[kind] && exp > 0) return '눌러 이어서 주기';
     if (exp >= 99) return '눌러 사용';
-    return `눌러 ${resourceMissions[kind].name} 미션 보기`;
+    return view === 'missions'
+      ? `눌러 ${resourceMissions[kind].name} 미션 보기`
+      : `${resourceMissions[kind].name} 모으는 중`;
   };
 
   const badgeAmount = (kind) => {
     const { active, exp } = resourceControl[kind];
-    if (active) return '사용 중';
-    if (given[kind]) return '완료';
+    if (active) return '주는 중';
+    if (supplyDone(kind) && !supplyLocked(kind)) return '완료';
     return `${Math.round(exp)}%`;
   };
 
-  const givenStamp = (kind) => (
-    <AnimatePresence>
-      {given[kind] && (
-        <motion.span
-          className="given-stamp"
-          aria-hidden="true"
-          style={{ '--accent': resourceMissions[kind].accent }}
-          initial={{ scale: 0, rotate: -30, opacity: 0 }}
-          animate={{ scale: 1, rotate: -8, opacity: 1 }}
-          exit={{ scale: 0, opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 16 }}
-        >
-          <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-        </motion.span>
-      )}
-    </AnimatePresence>
-  );
 
   // 물 뱃지 유체 물리
   useEffect(() => {
@@ -661,7 +697,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
 
   // 햇빛 뱃지 캔버스
   useEffect(() => {
-    const canvas = sunCanvasRef.current;
+    const canvas = sunCanvas;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const width = 104;
@@ -704,12 +740,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         }
       }
 
-      if (isSunActive) {
-        sunAmountRef.current = Math.max(0, sunAmountRef.current - 0.28);
-        if (sunAmountRef.current <= 0) {
-          setIsSunActive(false);
-        }
-      }
 
       const p = sunAmountRef.current / 100;
 
@@ -814,11 +844,11 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
 
     animId = requestAnimationFrame(animateSun);
     return () => cancelAnimationFrame(animId);
-  }, [isSunActive]);
+  }, [sunCanvas, isSunActive, view]);
 
   // 바람 뱃지 캔버스
   useEffect(() => {
-    const canvas = balloonCanvasRef.current;
+    const canvas = balloonCanvas;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const width = 104;
@@ -858,12 +888,6 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
         }
       }
 
-      if (isWindActive) {
-        airAmountRef.current = Math.max(0, airAmountRef.current - 0.28);
-        if (airAmountRef.current <= 0) {
-          setIsWindActive(false);
-        }
-      }
 
       const p = airAmountRef.current / 100;
 
@@ -980,7 +1004,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
 
     animId = requestAnimationFrame(animateBalloon);
     return () => cancelAnimationFrame(animId);
-  }, [isWindActive]);
+  }, [balloonCanvas, isWindActive, view]);
 
   // 흙 뱃지 캔버스
   useEffect(() => {
@@ -1178,13 +1202,13 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
 
     animId = requestAnimationFrame(animateSoil);
     return () => cancelAnimationFrame(animId);
-  }, [isSoilActive]);
+  }, [isSoilActive, view]);
 
   // 키보드 리스너 (개발용 단축키)
   // W 물 · L 햇빛 · R 공기 · S 흙: 미션·공급 과정 없이 그 원소를 바로 '이번 단계에 줬음'으로 처리
   // G: 다음 단계로
   useEffect(() => {
-    const SUPPLY_KEYS = { w: 'water', 'ㅈ': 'water', l: 'sun', 'ㅣ': 'sun', r: 'air', 'ㄱ': 'air', s: 'soil', 'ㄴ': 'soil' };
+    const SUPPLY_KEYS = { w: 'water', 'ㅈ': 'water', l: 'sun', 'ㅣ': 'sun', r: 'air', 'ㄱ': 'air' };
 
     const completeSupply = (kind) => {
       if (kind === 'water') {
@@ -1216,7 +1240,7 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       setOpenMission((open) => (open === kind ? null : open));
       setDoneMissions((prev) => ({ ...prev, [kind]: [] }));
       setSupplying((prev) => ({ ...prev, [kind]: false }));
-      setGiven((prev) => ({ ...prev, [kind]: true }));
+      setGiven((prev) => ({ ...prev, [kind]: (prev[kind] || 0) + 1 }));
     };
 
     const handleKeyDown = (e) => {
@@ -1228,13 +1252,69 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       } else if (key === 'g' || key === 'ㅎ') {
         e.preventDefault();
         goToStage((stageRef.current + 1) % STAGE_NAMES.length);
-        setGiven(EMPTY_FLAGS);
+        setGiven(EMPTY_COUNTS);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  // 햇빛·공기 공급 소진. 그리기 루프와 분리해서 어느 탭에 있든 같은 속도로 줄어든다
+  useEffect(() => {
+    if (!isSunActive && !isWindActive) return undefined;
+    let animId;
+    let frame = 0;
+    const drain = () => {
+      let emptied = false;
+      if (isSunActive) {
+        sunAmountRef.current = Math.max(0, sunAmountRef.current - 0.28);
+        if (sunAmountRef.current <= 0) { setIsSunActive(false); setSunExp(0); emptied = true; }
+      }
+      if (isWindActive) {
+        airAmountRef.current = Math.max(0, airAmountRef.current - 0.28);
+        if (airAmountRef.current <= 0) { setIsWindActive(false); setLifeExp(0); emptied = true; }
+      }
+      if (!emptied && frame % 3 === 0) {
+        if (isSunActive) setSunExp(sunAmountRef.current);
+        if (isWindActive) setLifeExp(airAmountRef.current);
+      }
+      frame++;
+      animId = requestAnimationFrame(drain);
+    };
+    animId = requestAnimationFrame(drain);
+    return () => cancelAnimationFrame(animId);
+  }, [isSunActive, isWindActive]);
+
+  // 개발자 모드: 1을 누르면 열려 있는 미션 창(사진/명상) 또는 미션 목록의 다음 미션이 완료된다
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.repeat || e.key !== '1') return;
+      if (e.target.closest?.('input, textarea, select')) return;
+      if (photoMissionId) {
+        e.preventDefault();
+        const kind = PHOTO_MISSIONS[photoMissionId].kind;
+        if (!doneMissions[kind].includes(photoMissionId)) toggleMission(kind, photoMissionId);
+        setPhotoMissionId(null);
+        return;
+      }
+      if (meditationOpen) {
+        e.preventDefault();
+        if (!doneMissions.air.includes('meditate')) toggleMission('air', 'meditate');
+        setMeditationOpen(false);
+        return;
+      }
+      if (!openMission) return;
+      const next = resourceMissions[openMission].items
+        .find((item) => !doneMissions[openMission].includes(item.id));
+      if (!next) return;
+      e.preventDefault();
+      toggleMission(openMission, next.id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openMission, photoMissionId, meditationOpen, doneMissions, resourceMissions, stage]);
 
   const weights = useMemo(() => {
     const dawn = calculateWeight(currentHour, 6, 4.5);
@@ -1355,8 +1435,310 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
     return { backPath, midPath, frontPath };
   }, [waterExp, waterWaveStrength, waterTime]);
 
+  // 뱃지 그리드와 미션 패널은 꽃 탭(작게)과 미션 탭(크게)에서 같은 것을 쓴다
+  const badgeGrid = (
+    <>
+      <CrayonFilterDefs />
+      <div className="resource-grid">
+        {/* 1. [물 뱃지] */}
+        <div className="resource-cell" data-charging={chargingResource === 'water' || isWaterFilling} data-given={supplyDone('water') && !supplyLocked('water')} data-rewarded={rewardedResource === 'water'} data-rank={roleOf('water')} data-locked={supplyLocked('water')}
+          style={{ order: orderOf('water'), '--reward-accent': RESOURCE_THEMES.water.accent }}>
+        <motion.button
+          className="resource-badge" type="button"
+          aria-label={`물 ${Math.round(waterExp)}%, ${badgeStatus('water')}`}
+          aria-disabled={supplyDone('water') && !supplyLocked('water')}
+          aria-pressed={isWaterActive}
+          aria-expanded={openMission === 'water'}
+          aria-controls="resource-missions"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          whileHover={{ scale: 1.06, y: -2 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={(e) => { e.stopPropagation(); handleBadgeClick('water'); }}
+          style={crayonBadgeStyle}
+        >
+          <svg viewBox="0 0 104 104" style={crayonLayerStyle}>
+            {waterExp > 0 && (
+              <>
+                <path d={waterBadgePaths.backPath} fill="#2f6fb8" />
+                <path d={waterBadgePaths.midPath} fill="#4a8fd8" fillOpacity="0.9" />
+                <path d={waterBadgePaths.frontPath} fill="#8cc0ec" fillOpacity="0.75" />
+              </>
+            )}
+          </svg>
+
+          <CrayonRing
+            color={isWaterActive ? '#2f6fb8' : waterExp >= 99 ? '#4a8fd8' : CRAYON_IDLE}
+            strong={isWaterActive || waterExp >= 99}
+          />
+
+          <svg
+            width="44"
+            height="44"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={isWaterActive || waterExp >= 99 ? CRAYON_PAPER : CRAYON_IDLE}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{
+              position: 'relative',
+              zIndex: 4,
+              filter: 'url(#crayon-texture)',
+              transition: 'stroke 0.3s ease',
+            }}
+          >
+            <path
+              d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"
+              fill={isWaterActive || waterExp >= 99 ? '#cfe4f7' : 'none'}
+              fillOpacity={waterExp / 100}
+            />
+          </svg>
+        </motion.button>
+        <span className="resource-name">물</span>
+        <span className="resource-amount">{badgeAmount('water')}</span>
+        </div>
+
+        {/* 2. [햇빛 뱃지] */}
+        <div className="resource-cell" data-charging={chargingResource === 'sun' || isSunFilling} data-given={supplyDone('sun') && !supplyLocked('sun')} data-rewarded={rewardedResource === 'sun'} data-rank={roleOf('sun')} data-locked={supplyLocked('sun')}
+          style={{ order: orderOf('sun'), '--reward-accent': RESOURCE_THEMES.sun.accent }}>
+        <motion.button
+          className="resource-badge" type="button"
+          aria-label={`햇빛 ${Math.round(sunExp)}%, ${badgeStatus('sun')}`}
+          aria-disabled={supplyDone('sun') && !supplyLocked('sun')}
+          aria-pressed={isSunActive}
+          aria-expanded={openMission === 'sun'}
+          aria-controls="resource-missions"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          whileHover={{ scale: 1.06, y: -2 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={(e) => { e.stopPropagation(); handleBadgeClick('sun'); }}
+          style={crayonBadgeStyle}
+        >
+          <canvas
+            ref={setSunCanvas}
+            width={104}
+            height={104}
+            style={crayonLayerStyle}
+          />
+
+          <CrayonRing
+            color={isSunActive ? '#e8892b' : sunExp >= 99 ? '#f0a83a' : CRAYON_IDLE}
+            strong={isSunActive || sunExp >= 99}
+          />
+
+          <svg
+            width="48"
+            height="48"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={sunExp > 20 ? '#c9661c' : CRAYON_IDLE}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{
+              position: 'absolute',
+              top: '28px',
+              left: '28px',
+              zIndex: 4,
+              opacity: Math.max(0, 1 - sunExp / 65),
+              filter: 'url(#crayon-texture)',
+              transition: 'stroke 0.2s ease, opacity 0.2s ease',
+              pointerEvents: 'none',
+            }}
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" />
+            <path d="M12 20v2" />
+            <path d="m4.93 4.93 1.41 1.41" />
+            <path d="m17.66 17.66 1.41 1.41" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
+            <path d="m6.34 17.66-1.41 1.41" />
+            <path d="m19.07 4.93-1.41 1.41" />
+          </svg>
+        </motion.button>
+        <span className="resource-name">햇빛</span>
+        <span className="resource-amount">{badgeAmount('sun')}</span>
+        </div>
+
+        {/* 3. [바람 뱃지] */}
+        <div className="resource-cell" data-charging={chargingResource === 'air' || isAirFilling} data-given={supplyDone('air') && !supplyLocked('air')} data-rewarded={rewardedResource === 'air'} data-rank={roleOf('air')} data-locked={supplyLocked('air')}
+          style={{ order: orderOf('air'), '--reward-accent': RESOURCE_THEMES.air.accent }}>
+        <motion.button
+          className="resource-badge" type="button"
+          aria-label={`공기 ${Math.round(lifeExp)}%, ${badgeStatus('air')}`}
+          aria-disabled={supplyDone('air') && !supplyLocked('air')}
+          aria-pressed={isWindActive}
+          aria-expanded={openMission === 'air'}
+          aria-controls="resource-missions"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          whileHover={{ scale: 1.06, y: -2 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={(e) => { e.stopPropagation(); handleBadgeClick('air'); }}
+          style={crayonBadgeStyle}
+        >
+          <canvas
+            ref={setBalloonCanvas}
+            width={104}
+            height={104}
+            style={crayonLayerStyle}
+          />
+
+          <CrayonRing
+            color={isWindActive ? '#3f8f5a' : lifeExp >= 99 ? '#5fae6f' : CRAYON_IDLE}
+            strong={isWindActive || lifeExp >= 99}
+          />
+
+          <svg
+            width="44"
+            height="44"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={lifeExp > 50 ? '#2f6b43' : CRAYON_IDLE}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{
+              position: 'relative',
+              zIndex: 4,
+              opacity: Math.max(0.2, 1 - (lifeExp / 85)),
+              filter: 'url(#crayon-texture)',
+              transition: 'stroke 0.3s ease, opacity 0.3s ease',
+            }}
+          >
+            <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2" />
+            <path d="M9.6 4.6A2 2 0 1 1 11 8H2" />
+            <path d="M12.6 19.4A2 2 0 1 0 14 16H2" />
+          </svg>
+        </motion.button>
+        <span className="resource-name">공기</span>
+        <span className="resource-amount">{badgeAmount('air')}</span>
+        </div>
+
+      </div>
+    </>
+  );
+
+  const missionPanel = (
+    <>
+      {/* 미션 패널: 뱃지가 가려지지 않도록 뱃지 아래로 펼친다 */}
+      <AnimatePresence initial={false} mode="wait">
+        {openMission ? (() => {
+          const { name, accent, soft, line, items } = resourceMissions[openMission];
+          const { filling, exp } = missionFill[openMission];
+          const visibleIds = new Set(items.map(item => item.id));
+          const done = doneMissions[openMission].filter(id => visibleIds.has(id));
+          return (
+            <motion.section
+              key={openMission}
+              id="resource-missions"
+              className="mission-panel"
+              aria-label={`${name} 미션`}
+              style={{ '--accent': accent, '--soft': soft, '--line': line }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              onAnimationComplete={(def) => {
+                if (def.opacity === 1) document.getElementById('resource-missions')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+              }}
+            >
+              <div className="mission-card">
+                <div className="mission-head">
+                  <h3>{name} 미션</h3>
+                  <span className="mission-progress">{done.length}/{vesselSize}</span>
+                  <button type="button" className="mission-close" aria-label={`${name} 미션 닫기`}
+                    onClick={() => setOpenMission(null)}>×</button>
+                </div>
+                <ul className="mission-list">
+                  {items.map(({ id, label }) => {
+                    const isDone = done.includes(id);
+                    return (
+                      <li key={id}>
+                        <label className="mission-item" data-done={isDone}>
+                          <input type="checkbox" checked={isDone} disabled={isDone || done.length >= vesselSize}
+                            onChange={() => startMissionItem(openMission, id)} />
+                          <svg className="mission-check" viewBox="0 0 28 28" aria-hidden="true">
+                            <rect x="3" y="3" width="22" height="22" rx="6"
+                              fill={isDone ? soft : 'none'}
+                              stroke={isDone ? accent : CRAYON_IDLE} strokeWidth="2.4" />
+                            <motion.path d="M8 14.5l4 4 8-9" fill="none" stroke={accent}
+                              strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+                              initial={false}
+                              animate={{ pathLength: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
+                              transition={{ duration: 0.35, ease: 'easeOut' }} />
+                          </svg>
+                          <span className="mission-label">{label}</span>
+                          <span className="mission-reward" role="img" aria-label={`${name} 1개 보상`}><ResourceIcon kind={openMission} /></span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mission-hint" role="status">
+                  {supplyLocked(openMission)
+                    ? `지금은 꽃이 ${withJosa(name, '을', '를')} 받을 수 없어요. 그릇에 모아 두면 다음 단계에 줄 수 있어요`
+                    : exp >= 99
+                    ? `${withJosa(name, '이', '가')} 가득 찼어요! ${name} 뱃지를 눌러 꽃에게 ${withJosa(name, '을', '를')} 주세요`
+                    : filling
+                    ? `${withJosa(name, '이', '가')} 차오르고 있어요…`
+                    : `미션을 하나 완수할 때마다 ${withJosa(name, '이', '가')} 한 칸씩 차올라요`}
+                </p>
+              </div>
+            </motion.section>
+          );
+        })() : recommendedMissions.length ? (
+          <motion.section
+            key="recommended"
+            className="mission-panel"
+            aria-label="오늘 해볼 만한 것"
+            style={{ '--accent': '#5f6a58', '--line': '#ddd6c2' }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+          >
+            <div className="mission-card">
+              <div className="mission-head">
+                <h3>오늘 해볼 만한 것</h3>
+              </div>
+              <ul className="mission-list">
+                {recommendedMissions.map(({ kind, id, label }) => {
+                  const { name, accent, soft, line } = resourceMissions[kind];
+                  return (
+                    <li key={`${kind}-${id}`} style={{ '--accent': accent, '--soft': soft, '--line': line }}>
+                      <label className="mission-item" data-done="false">
+                        <input type="checkbox" checked={false}
+                          onChange={() => startMissionItem(kind, id)} />
+                        <svg className="mission-check" viewBox="0 0 28 28" aria-hidden="true">
+                          <rect x="3" y="3" width="22" height="22" rx="6" fill="none"
+                            stroke={CRAYON_IDLE} strokeWidth="2.4" />
+                        </svg>
+                        <span className="mission-label">{label}</span>
+                        <span className="mission-reward" role="img" aria-label={`${name} 1개 보상`}>
+                          <ResourceIcon kind={kind} />
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mission-hint">뱃지를 누르면 그 요소의 미션을 모두 볼 수 있어요</p>
+            </div>
+          </motion.section>
+        ) : null}
+      </AnimatePresence>
+    </>
+  );
+
   return (
-    <main className="app-shell" aria-label="내 꽃"
+    <main className="app-shell" data-view={view} aria-label={view === 'missions' ? '오늘의 돌봄' : '내 꽃'}
       onMouseDown={() => setIsMouseDown(true)}
       onMouseUp={() => setIsMouseDown(false)}
       style={{ cursor: isWaterActive ? 'none' : 'default' }}
@@ -1820,341 +2202,46 @@ export default function App({ onStageChange, currentHour, onOpenSettings, onMiss
       </AnimatePresence>
 
       <p className="garden-message" role="status">
-        {isWaterActive ? '꽃 위를 누르거나 쓸어 물을 주세요' : isSoilActive ? '흙의 영양을 받아들이고 있어요' : isWindActive ? '꽃 사이로 바람이 지나가요' : isSunActive ? '따뜻한 빛을 받고 있어요' : '작은 돌봄으로, 조금씩 자라요'}
+        {isWaterActive ? `꽃 위를 누르거나 쓸어 물을 주세요 · ${Math.round(waterExp)}%`
+          : isWindActive ? `꽃 사이로 바람이 지나가요 · ${Math.round(lifeExp)}%`
+          : isSunActive ? `따뜻한 빛을 받고 있어요 · ${Math.round(sunExp)}%`
+          : '작은 돌봄으로, 조금씩 자라요'}
       </p>
       </section>
-      <footer className="care-panel">
-        <div className="care-heading">
-          <h2>꽃 돌보기</h2>
-          <span className="growth-progress" role="status">
-            {isFullyGrown && givenCount === RESOURCE_KINDS.length
-              ? '꽃이 활짝 피었어요'
-              : `이번 단계 ${givenCount}/${RESOURCE_KINDS.length}`}
-          </span>
-        </div>
-      {/* ========================================================
-          4대 원소 뱃지 패널
-         ======================================================== */}
-      <CrayonFilterDefs />
-      <div className="resource-grid">
-        {/* 1. [물 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'water' || isWaterFilling} data-given={given.water} data-rewarded={rewardedResource === 'water'} style={{ '--reward-accent': RESOURCE_THEMES.water.accent }}>
-        {givenStamp('water')}
-        <motion.button
-          className="resource-badge" type="button"
-          aria-label={`물 ${Math.round(waterExp)}%, ${badgeStatus('water')}`}
-          aria-disabled={given.water}
-          aria-pressed={isWaterActive}
-          aria-expanded={openMission === 'water'}
-          aria-controls="resource-missions"
-          onPointerDown={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-          whileHover={{ scale: 1.06, y: -2 }}
-          whileTap={{ scale: 0.94 }}
-          onClick={(e) => { e.stopPropagation(); handleBadgeClick('water'); }}
-          style={crayonBadgeStyle}
-        >
-          <svg viewBox="0 0 104 104" style={crayonLayerStyle}>
-            {waterExp > 0 && (
-              <>
-                <path d={waterBadgePaths.backPath} fill="#2f6fb8" />
-                <path d={waterBadgePaths.midPath} fill="#4a8fd8" fillOpacity="0.9" />
-                <path d={waterBadgePaths.frontPath} fill="#8cc0ec" fillOpacity="0.75" />
-              </>
+      {/* 뱃지 층은 트리에서 늘 같은 자리에 있다. 탭이 바뀌어도 다시 마운트되지 않아
+          햇빛·공기 캔버스 모션이 끊기지 않고 두 탭에서 똑같이 이어진다 */}
+      {view === 'missions' && <header className="care-page-head"><h1>오늘의 돌봄</h1></header>}
+      {view === 'missions' && (
+        <section className="stage-quota" aria-label="이번 단계에 필요한 공급">
+          <div className="stage-quota-row">
+            <strong>{STAGE_NAMES[stage]}</strong>
+            {isFullyGrown && givenCount === RESOURCE_KINDS.length && (
+              <span className="growth-progress" role="status">꽃이 활짝 피었어요</span>
             )}
-          </svg>
-
-          <CrayonRing
-            color={isWaterActive ? '#2f6fb8' : waterExp >= 99 ? '#4a8fd8' : CRAYON_IDLE}
-            strong={isWaterActive || waterExp >= 99}
-          />
-
-          <svg
-            width="44"
-            height="44"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={isWaterActive || waterExp >= 99 ? CRAYON_PAPER : CRAYON_IDLE}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{
-              position: 'relative',
-              zIndex: 4,
-              filter: 'url(#crayon-texture)',
-              transition: 'stroke 0.3s ease',
-            }}
-          >
-            <path
-              d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"
-              fill={isWaterActive || waterExp >= 99 ? '#cfe4f7' : 'none'}
-              fillOpacity={waterExp / 100}
-            />
-          </svg>
-        </motion.button>
-        <span className="resource-name">물</span>
-        <span className="resource-amount">{badgeAmount('water')}</span>
-        </div>
-
-        {/* 2. [햇빛 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'sun' || isSunFilling} data-given={given.sun} data-rewarded={rewardedResource === 'sun'} style={{ '--reward-accent': RESOURCE_THEMES.sun.accent }}>
-        {givenStamp('sun')}
-        <motion.button
-          className="resource-badge" type="button"
-          aria-label={`햇빛 ${Math.round(sunExp)}%, ${badgeStatus('sun')}`}
-          aria-disabled={given.sun}
-          aria-pressed={isSunActive}
-          aria-expanded={openMission === 'sun'}
-          aria-controls="resource-missions"
-          onPointerDown={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-          whileHover={{ scale: 1.06, y: -2 }}
-          whileTap={{ scale: 0.94 }}
-          onClick={(e) => { e.stopPropagation(); handleBadgeClick('sun'); }}
-          style={crayonBadgeStyle}
-        >
-          <canvas
-            ref={sunCanvasRef}
-            width={104}
-            height={104}
-            style={crayonLayerStyle}
-          />
-
-          <CrayonRing
-            color={isSunActive ? '#e8892b' : sunExp >= 99 ? '#f0a83a' : CRAYON_IDLE}
-            strong={isSunActive || sunExp >= 99}
-          />
-
-          <svg
-            width="48"
-            height="48"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={sunExp > 20 ? '#c9661c' : CRAYON_IDLE}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{
-              position: 'absolute',
-              top: '28px',
-              left: '28px',
-              zIndex: 4,
-              opacity: Math.max(0, 1 - sunExp / 65),
-              filter: 'url(#crayon-texture)',
-              transition: 'stroke 0.2s ease, opacity 0.2s ease',
-              pointerEvents: 'none',
-            }}
-          >
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2" />
-            <path d="M12 20v2" />
-            <path d="m4.93 4.93 1.41 1.41" />
-            <path d="m17.66 17.66 1.41 1.41" />
-            <path d="M2 12h2" />
-            <path d="M20 12h2" />
-            <path d="m6.34 17.66-1.41 1.41" />
-            <path d="m19.07 4.93-1.41 1.41" />
-          </svg>
-        </motion.button>
-        <span className="resource-name">햇빛</span>
-        <span className="resource-amount">{badgeAmount('sun')}</span>
-        </div>
-
-        {/* 3. [바람 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'air' || isAirFilling} data-given={given.air} data-rewarded={rewardedResource === 'air'} style={{ '--reward-accent': RESOURCE_THEMES.air.accent }}>
-        {givenStamp('air')}
-        <motion.button
-          className="resource-badge" type="button"
-          aria-label={`공기 ${Math.round(lifeExp)}%, ${badgeStatus('air')}`}
-          aria-disabled={given.air}
-          aria-pressed={isWindActive}
-          aria-expanded={openMission === 'air'}
-          aria-controls="resource-missions"
-          onPointerDown={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-          whileHover={{ scale: 1.06, y: -2 }}
-          whileTap={{ scale: 0.94 }}
-          onClick={(e) => { e.stopPropagation(); handleBadgeClick('air'); }}
-          style={crayonBadgeStyle}
-        >
-          <canvas
-            ref={balloonCanvasRef}
-            width={104}
-            height={104}
-            style={crayonLayerStyle}
-          />
-
-          <CrayonRing
-            color={isWindActive ? '#3f8f5a' : lifeExp >= 99 ? '#5fae6f' : CRAYON_IDLE}
-            strong={isWindActive || lifeExp >= 99}
-          />
-
-          <svg
-            width="44"
-            height="44"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={lifeExp > 50 ? '#2f6b43' : CRAYON_IDLE}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{
-              position: 'relative',
-              zIndex: 4,
-              opacity: Math.max(0.2, 1 - (lifeExp / 85)),
-              filter: 'url(#crayon-texture)',
-              transition: 'stroke 0.3s ease, opacity 0.3s ease',
-            }}
-          >
-            <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2" />
-            <path d="M9.6 4.6A2 2 0 1 1 11 8H2" />
-            <path d="M12.6 19.4A2 2 0 1 0 14 16H2" />
-          </svg>
-        </motion.button>
-        <span className="resource-name">공기</span>
-        <span className="resource-amount">{badgeAmount('air')}</span>
-        </div>
-
-        {/* 4. [흙 뱃지] */}
-        <div className="resource-cell" data-charging={chargingResource === 'soil' || isSoilFilling} data-given={given.soil} data-rewarded={rewardedResource === 'soil'} style={{ '--reward-accent': RESOURCE_THEMES.soil.accent }}>
-        {givenStamp('soil')}
-        <motion.button
-          className="resource-badge" type="button"
-          aria-label={`흙 ${Math.round(soilExp)}%, ${badgeStatus('soil')}`}
-          aria-disabled={given.soil}
-          aria-pressed={isSoilActive}
-          aria-expanded={openMission === 'soil'}
-          aria-controls="resource-missions"
-          onPointerDown={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-          whileHover={{ scale: 1.06, y: -2 }}
-          whileTap={{ scale: 0.94 }}
-          onClick={(e) => { e.stopPropagation(); handleBadgeClick('soil'); }}
-          style={crayonBadgeStyle}
-        >
-          <canvas
-            ref={soilCanvasRef}
-            width={104}
-            height={104}
-            style={crayonLayerStyle}
-          />
-
-          <CrayonRing
-            color={isSoilActive ? '#7a4d2c' : soilExp >= 99 ? '#9a6638' : CRAYON_IDLE}
-            strong={isSoilActive || soilExp >= 99}
-          />
-
-          <svg
-            width="44"
-            height="44"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={soilExp > 55 ? CRAYON_PAPER : '#6f9a4f'}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{
-              position: 'relative',
-              zIndex: 4,
-              filter: 'url(#crayon-texture)',
-              transition: 'stroke 0.3s ease',
-            }}
-          >
-            <path
-              d="M12 10a6 6 0 0 0-6-6H3v3a6 6 0 0 0 6 6h3"
-              fill={soilExp > 15 ? '#b7d98a' : 'none'}
-              fillOpacity={Math.max(0, (soilExp - 15) / 220)}
-            />
-            <path
-              d="M12 14a6 6 0 0 1 6-6h3v3a6 6 0 0 1-6 6h-3"
-              fill={soilExp > 15 ? '#b7d98a' : 'none'}
-              fillOpacity={Math.max(0, (soilExp - 15) / 220)}
-            />
-            <path d="M12 22V10" />
-          </svg>
-        </motion.button>
-        <span className="resource-name">흙</span>
-        <span className="resource-amount">{badgeAmount('soil')}</span>
-        </div>
+          </div>
+          <ul className="stage-pips">
+            {RESOURCE_KINDS.filter((kind) => supplyNeeded(kind) > 0).map((kind) => (
+              <li key={kind} style={{ order: orderOf(kind) }}>
+                {Array.from({ length: supplyNeeded(kind) }, (_, i) => (
+                  <span key={i} className="stage-pip" data-given={i < given[kind]} role="img"
+                    aria-label={`${resourceMissions[kind].name} ${i < given[kind] ? '공급 완료' : '공급 필요'}`}>
+                    <ResourceIcon kind={kind} />
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="badge-layer" onPointerDown={(e) => e.stopPropagation()}>
+        {badgeGrid}
       </div>
-
-      {/* 미션 패널: 뱃지가 가려지지 않도록 뱃지 아래로 펼친다 */}
-      <AnimatePresence initial={false} mode="wait">
-        {openMission && (() => {
-          const { name, column, accent, soft, line, items } = resourceMissions[openMission];
-          const { filling, exp } = missionFill[openMission];
-          const visibleIds = new Set(items.map(item => item.id));
-          const done = doneMissions[openMission].filter(id => visibleIds.has(id));
-          return (
-            <motion.section
-              key={openMission}
-              id="resource-missions"
-              className="mission-panel"
-              aria-label={`${name} 미션`}
-              style={{ '--accent': accent, '--soft': soft, '--line': line, '--arrow-left': `${12.5 + column * 25}%` }}
-              initial={{ opacity: 0, height: 0, y: -6 }}
-              animate={{ opacity: 1, height: 'auto', y: 0 }}
-              exit={{ opacity: 0, height: 0, y: -6 }}
-              transition={{ duration: 0.25, ease: 'easeOut' }}
-              onAnimationComplete={(def) => {
-                if (def.opacity === 1) document.getElementById('resource-missions')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-              }}
-            >
-              <div className="mission-card">
-                <div className="mission-head">
-                  <h3>{name} 미션</h3>
-                  <span className="mission-progress">{done.length}/{items.length}</span>
-                  <button type="button" className="mission-close" aria-label={`${name} 미션 닫기`}
-                    onClick={() => setOpenMission(null)}>×</button>
-                </div>
-                <ul className="mission-list">
-                  {items.map(({ id, label }) => {
-                    const isDone = done.includes(id);
-                    return (
-                      <li key={id}>
-                        <label className="mission-item" data-done={isDone}>
-                          <input type="checkbox" checked={isDone} disabled={isDone}
-                            onChange={() => {
-                              if (isDone) return;
-                              if (PHOTO_MISSIONS[id]?.kind === openMission) setPhotoMissionId(id);
-                              else if (openMission === 'air' && id === 'meditate') setMeditationOpen(true);
-                              else toggleMission(openMission, id);
-                            }} />
-                          <svg className="mission-check" viewBox="0 0 28 28" aria-hidden="true">
-                            <rect x="3" y="3" width="22" height="22" rx="6"
-                              fill={isDone ? soft : 'none'}
-                              stroke={isDone ? accent : CRAYON_IDLE} strokeWidth="2.4" />
-                            <motion.path d="M8 14.5l4 4 8-9" fill="none" stroke={accent}
-                              strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
-                              initial={false}
-                              animate={{ pathLength: isDone ? 1 : 0, opacity: isDone ? 1 : 0 }}
-                              transition={{ duration: 0.35, ease: 'easeOut' }} />
-                          </svg>
-                          <span className="mission-label">{label}</span>
-                          <span className="mission-reward" role="img" aria-label={`${name} 1개 보상`}><ResourceIcon kind={openMission} /></span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <p className="mission-hint" role="status">
-                  {exp >= 99
-                    ? `${withJosa(name, '이', '가')} 가득 찼어요! ${name} 뱃지를 눌러 꽃에게 ${withJosa(name, '을', '를')} 주세요`
-                    : filling
-                    ? `${withJosa(name, '이', '가')} 차오르고 있어요…`
-                    : `미션을 하나 완수할 때마다 ${withJosa(name, '이', '가')} 한 칸씩 차올라요`}
-                </p>
-              </div>
-            </motion.section>
-          );
-        })()}
-      </AnimatePresence>
-
-      </footer>
+      {view === 'missions' && (
+        <section id="care-panel" className="care-panel">
+          {missionPanel}
+        </section>
+      )}
+      {view === 'missions' && children}
       {photoMissionId && <PhotoMission key={photoMissionId} missionId={photoMissionId}
         onClose={() => setPhotoMissionId(null)}
         onComplete={(photo) => {
