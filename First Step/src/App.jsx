@@ -1,9 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import './App.css';
-import PhotoMission from './PhotoMission.jsx';
-import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 import MeditationMission from './MeditationMission.jsx';
+import { MissionVerify } from './VerifyMissions.jsx';
 import ResourceIcon from './ResourceIcon.jsx';
 import { createMissionRecord } from '../shared/missionHistory.js';
 import { RESOURCE_THEMES } from '../shared/resourceThemes.js';
@@ -165,30 +164,106 @@ const TRICKLE_DROPS = [
 ];
 
 // 원소 뱃지 미션: 하나 완수할 때마다 뱃지가 (1 / 그릇 칸수)만큼 차오른다
+// tier   1 누운 자리에서 · 2 일어나서 집 안에서 · 3 몸을 크게 쓰거나 집을 벗어나서
+//        등장 확률만 조절한다. 어느 tier든 그릇을 똑같이 한 칸 채운다
+// strand 같은 결에서 두 개를 동시에 추천하지 않기 위한 태그
+// verify photo 사진 · capture 화면 캡처 · photoOrCapture 둘 중 하나
+//        bracket 시종버튼 · timer 타이머 · note 메모 · record 녹음
+//        steps 만보기 · beforeAfter 사진 두 장(전후)
+// guide  인증 창에 뜨는 설명. 요구가 아니라 안내로 쓴다
+// needs  그 환경이 없으면 목록에서 빠진다 (온보딩의 unavailableEnvironment)
 // column: 뱃지 그리드에서의 칸 위치
 const RESOURCE_MISSIONS = {
   water: {
     name: '물', column: 0, ...RESOURCE_THEMES.water,
     items: [
-      { id: 'drink', label: '물 마시기' },
-      { id: 'brush', label: '양치하기' },
-      { id: 'rain', label: '비 오는 날' },
+      { id: 'brush', label: '양치하기', tier: 1, strand: '씻기', verify: 'photo',
+        guide: '칫솔모에 치약이나 거품이 보이게 찍어 주세요. 얼굴이나 입 안은 담지 않아도 돼요.' },
+      { id: 'drink', label: '물 마시기', tier: 1, strand: '마시기', verify: 'photo',
+        guide: '물이 담긴 컵이나 텀블러를 찍어 주세요. 조금만 남아 있어도 괜찮아요.' },
+      { id: 'handwash', label: '손 씻기', tier: 1, strand: '씻기', verify: 'photo',
+        guide: '비누든 젖은 손이든 세면대든, 씻은 흔적이 보이는 걸 한 장 담아 주세요.' },
+      { id: 'rain', label: '비 오는 날', tier: 1, strand: '관찰', verify: 'capture',
+        guide: '날씨 앱이나 뉴스에서 오늘 비 소식이 보이는 화면을 캡처해 올려 주세요.' },
+      { id: 'droplet', label: '물방울 찾기', tier: 1, strand: '관찰', verify: 'photo',
+        guide: '집 안 어디든 물방울이 맺힌 곳을 찾아 찍어 주세요. 컵 표면, 세면대, 창문 어디든 좋아요.' },
+      { id: 'face', label: '세수하기', tier: 2, strand: '씻기', verify: 'bracket',
+        guide: '시작을 누르고 세수한 뒤 돌아와 주세요. 찬물이든 따뜻한 물이든 괜찮아요.' },
+      { id: 'laundry', label: '빨래하기', tier: 2, strand: '생활', verify: 'photo',
+        guide: '돌리는 중인 세탁기나 손빨래한 모습을 한 장 담아 주세요. 한 가지만 빨아도 돼요.' },
+      { id: 'wipe', label: '물티슈로 방 닦기', tier: 2, strand: '생활', verify: 'photo',
+        guide: '닦은 자리나 쓴 물티슈를 찍어 주세요. 한 군데만 닦아도 충분해요.' },
+      { id: 'dishes', label: '설거지하기', tier: 2, strand: '생활', verify: 'photo',
+        guide: '씻어 둔 그릇이나 비워진 싱크대를 찍어 주세요. 하나만 씻어도 괜찮아요.' },
+      { id: 'shower', label: '샤워하기', tier: 3, strand: '씻기', verify: 'bracket',
+        guide: '시작을 누르고 폰은 두고 가세요. 끝나고 돌아와 눌러 주면 돼요.' },
+      { id: 'hair', label: '머리 감기', tier: 3, strand: '씻기', verify: 'bracket',
+        guide: '시작을 누르고 감은 뒤 돌아와 주세요. 말리지 않아도 괜찮아요.' },
     ],
   },
   sun: {
     name: '햇빛', column: 1, ...RESOURCE_THEMES.sun,
     items: [
-      { id: 'curtain', label: '커튼 열기' },
-      { id: 'lamp', label: '전등 켜기' },
-      { id: 'temperature', label: '오늘 기온 확인' },
+      { id: 'curtain', label: '커튼 열기', tier: 1, strand: '아침', verify: 'photo', needs: 'window',
+        guide: '커튼을 조금 열고 창문과 함께 찍어 주세요. 작은 틈이어도, 밤이어도 괜찮아요.' },
+      { id: 'temperature', label: '기온 확인', tier: 1, strand: '아침', verify: 'capture',
+        guide: '날씨 앱이나 뉴스에서 오늘 기온이 보이는 화면을 캡처해 올려 주세요.' },
+      { id: 'lamp', label: '조명 켜기', tier: 1, strand: '조명', verify: 'photo',
+        guide: '불을 켠 전등이나 스탠드를 찍어 주세요. 빛이 나오는 게 보이면 좋아요.' },
+      { id: 'favorite', label: '마음에 드는 것', tier: 1, strand: '찾기', verify: 'photo',
+        guide: '지금 눈에 들어오는 것 중 마음에 드는 걸 한 장 찍어 주세요. 무엇이든 괜찮아요.' },
+      { id: 'windowview', label: '창밖 보기', tier: 2, strand: '창밖', verify: 'bracket', needs: 'window',
+        guide: '시작을 누르고 창밖을 보다가 돌아와 주세요. 얼마나 보든 상관없어요.' },
+      { id: 'game', label: '게임하기', tier: 2, strand: '즐기기', verify: 'photo',
+        guide: '하고 있는 게임 화면을 한 장 담아 주세요. 쉬는 것도 돌봄이에요.' },
+      { id: 'video', label: '영화·드라마·영상 보기', tier: 2, strand: '즐기기', verify: 'photoOrCapture',
+        guide: '보고 있는 화면을 찍거나 캡처해 주세요. 끝까지 보지 않아도 돼요.' },
+      { id: 'clothes', label: '옷 꺼내기', tier: 2, strand: '준비', verify: 'photo',
+        guide: '입을 옷을 꺼내 두고 찍어 주세요. 갈아입지 않아도 괜찮아요.' },
+      { id: 'diary', label: '오늘 기록', tier: 2, strand: '기록', verify: 'note',
+        guide: '오늘 있었던 일이나 떠오르는 걸 한 줄만 적어도 돼요.' },
+      { id: 'walk', label: '산책하기', tier: 3, strand: '외출', verify: 'photo',
+        guide: '걷는 동안 눈에 들어온 걸 한 장 남겨 주세요. 멀리 가지 않아도 돼요.' },
     ],
   },
   air: {
     name: '공기', column: 2, ...RESOURCE_THEMES.air,
     items: [
-      { id: 'breathe', label: '심호흡 3번' },
-      { id: 'meditate', label: '1분 명상' },
-      { id: 'song', label: '노래 듣기' },
+      { id: 'openwindow', label: '창문 열기', tier: 1, strand: '환기', verify: 'photo', needs: 'window',
+        guide: '열어 둔 창문을 한 장 찍어 주세요. 조금만 열어도 괜찮아요.' },
+      { id: 'breathe', label: '심호흡 3번', tier: 1, strand: '숨', verify: 'timer', seconds: 30,
+        guide: '천천히 세 번만 깊게 쉬어 보세요. 시간은 앱이 셀게요.' },
+      { id: 'song', label: '노래 듣기', tier: 1, strand: '소리', verify: 'capture',
+        guide: '음악 앱에서 노래를 재생하고, 재생 중인 화면을 캡처해 올려 주세요.' },
+      { id: 'ceiling', label: '천장 보기', tier: 1, strand: '쉼', verify: 'photo',
+        guide: '누운 자리에서 보이는 천장이나 벽을 그대로 찍어 주세요.' },
+      { id: 'meditate', label: '1분 명상', tier: 2, strand: '숨', verify: 'timer', seconds: 60,
+        guide: '눈을 감고 1분만 가만히 있어 보세요.' },
+      { id: 'reading', label: '웹툰·만화·책 보기', tier: 2, strand: '즐기기', verify: 'photoOrCapture',
+        guide: '보고 있는 쪽이나 화면을 한 장 담아 주세요. 한 편만 봐도 돼요.' },
+      { id: 'sound', label: '소리 기록', tier: 2, strand: '소리', verify: 'record',
+        guide: '지금 들리는 소리를 담아 보세요. 빗소리든 바깥 소리든 조용함이든 괜찮아요.' },
+      { id: 'stretch', label: '스트레칭', tier: 2, strand: '움직임', verify: 'bracket',
+        guide: '시작을 누르고 몸을 펴 보세요. 몇 분이든 괜찮아요.' },
+      { id: 'steps', label: '100보 걷기', tier: 2, strand: '움직임', verify: 'steps', steps: 100,
+        guide: '폰을 들고 걸으면 세어 볼게요. 집 안을 돌아도 돼요.' },
+    ],
+  },
+  soil: {
+    name: '흙', column: 3, ...RESOURCE_THEMES.soil,
+    items: [
+      { id: 'bed', label: '이불 정리', tier: 1, strand: '정리', verify: 'photo',
+        guide: '정리한 자리를 한 장 찍어 주세요. 반듯하지 않아도 괜찮아요.' },
+      { id: 'snack', label: '간식 먹기', tier: 1, strand: '먹기', verify: 'photo',
+        guide: '먹을 것이나 먹은 자리를 한 장 담아 주세요. 뭐든 좋아요.' },
+      { id: 'charge', label: '휴대폰 충전', tier: 1, strand: '생활', verify: 'capture',
+        guide: '충전 중인 화면을 캡처해 올려 주세요.' },
+      { id: 'tidy', label: '정리하기', tier: 2, strand: '정리', verify: 'beforeAfter',
+        guide: '치우기 전과 치운 뒤를 한 장씩 담아 주세요. 한 군데만 해도 돼요.' },
+      { id: 'meal', label: '밥 먹기', tier: 2, strand: '먹기', verify: 'photo',
+        guide: '차린 밥상이나 먹고 있는 것을 한 장 찍어 주세요.' },
+      { id: 'trash', label: '쓰레기 버리기', tier: 3, strand: '정리', verify: 'beforeAfter',
+        guide: '버리기 전과 버린 뒤를 한 장씩 담아 주세요.' },
     ],
   },
 };
@@ -202,56 +277,134 @@ const RESOURCE_KINDS = Object.keys(RESOURCE_MISSIONS);
 const EMPTY_MISSIONS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, []]));
 const EMPTY_FLAGS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, false]));
 const EMPTY_COUNTS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, 0]));
-// ── 공급·그릇 표 ────────────────────────────────────────────────
-// 단계별 공급 합계: 2 · 3 · 4 · 5 · 6 = 20회
-// 단계별 그릇 칸수: 1 · 2 · 2 · 3 · 3
-// 단계별 미션 수  = 공급 × 그릇 = 2 + 6 + 8 + 15 + 18 = 49개
-const VESSEL = [1, 2, 2, 3, 3];
-// 요소를 역할(주/둘째/막내)로 두고, 꽃마다 어떤 요소가 그 역할을 맡는지만 바꾼다.
-// 열 = 단계(씨앗→개화). 모든 열은 단조 비감소이고, 한 번 열린 요소는 닫히지 않는다.
+// ── 공급·그릇 표 ──────────────────────────────
+// 상태는 6개(씨앗~만개), 요구는 5개다. 마지막 상태인 만개에는 요구가 없다
+// 단계별 공급 합계: 2 · 5 · 5 · 8 · 8 = 28회
+// 단계별 그릇 칸수: 1 · 2 · 2 · 2 · 3
+// 단계별 미션 수  = 공급 × 그릇 = 2 + 10 + 10 + 16 + 24 = 62개
+// 하루에 요소당 한 번만 공급하므로 주 요소의 11회가 만개까지의 최소 일수가 된다
+const VESSEL = [1, 2, 2, 2, 3];
+// 요소를 역할(주/보조/흙)로 두고, 꽃마다 어떤 요소가 그 역할을 맡는지만 바꾼다.
+// 보조 둘은 요구량이 같고, 구분은 뱃지 배치 순서에만 쓴다.
+// 흙은 역할 회전에 넣지 않는다. 어느 꽃에게나 같은 땅이다.
+// 열 = 요구 번호(씨앗→새싹 … 반개→만개). 모든 열은 단조 비감소다.
 const SUPPLY_SHAPE = {
-  main: [2, 2, 2, 2, 2],   // 합 10회 · 미션 22개
-  second: [0, 1, 1, 2, 2], // 합 6회  · 미션 16개
-  third: [0, 0, 1, 1, 2],  // 합 4회  · 미션 11개
+  main: [1, 2, 2, 3, 3],   // 11회 · 24미션
+  second: [0, 1, 1, 2, 2], //  6회 · 14미션
+  third: [0, 1, 1, 2, 2],  //  6회 · 14미션
+  soil: [1, 1, 1, 1, 1],   //  5회 · 10미션
 };
 const FLOWERS = {
-  crocus: { name: '크로커스', main: 'water', second: 'air', third: 'sun' },
-  daisy: { name: '데이지', main: 'sun', second: 'water', third: 'air' },
-  anemone: { name: '아네모네', main: 'air', second: 'water', third: 'sun' },
+  crocus: { name: '크로커스', art: 'crocus', main: 'water', second: 'air', third: 'sun' },
+  daisy: { name: '데이지', art: 'bellis', main: 'sun', second: 'water', third: 'air' },
+  anemone: { name: '아네모네', art: 'anemone', main: 'air', second: 'water', third: 'sun' },
 };
 const ROLES = ['main', 'second', 'third'];
 
-const STAGE_NAMES = ['🫘 씨앗 단계', '🌱 새싹 단계', '🌿 성장 단계', '🌷 꽃봉오리 단계', '🌸 개화 단계'];
+// 단계가 오를수록 높은 tier가 섞여 나온다. 점수가 아니라 등장 확률이다
+// 행 = 단계(씨앗~만개), 열 = tier 1·2·3. 0이면 그 단계에서는 아예 나오지 않는다
+// 1단계만 → 2단계가 섞이고 → 봉오리에서 3단계가 처음 보인다
+const TIER_WEIGHT = [
+  [8, 0, 0], // 씨앗
+  [6, 1, 0], // 새싹
+  [3, 3, 0], // 줄기
+  [2, 4, 1], // 봉오리
+  [1, 3, 3], // 반개
+  [1, 3, 3], // 만개
+];
+
+const STAGE_NAMES = ['🫘 씨앗 단계', '🌱 새싹 단계', '🌿 줄기 단계', '🌷 봉오리 단계', '🌸 반개 단계', '🌺 만개'];
 const LAST_STAGE = STAGE_NAMES.length - 1;
 
-// 꽃 성장 그림 1~19번 (public/{n}.png)
-// 원본 이미지에서 잰 밑동 중심(baseX)·바닥(baseY)·맨 위(top) 픽셀로
-// 모든 그림의 밑동을 같은 바닥점(PLANT_GROUND)에 맞추고, height(px)만큼 보이게 키운다
+// 꽃 성장 그림 1~13번 (public/{꽃}{n}.png). 꽃마다 13장씩 따로 있다
+// 밑동(baseX)은 아래쪽 30% 구간의 알파 가중 가로 무게중심 = 뿌리목.
+// 맨 아래 띠의 평균을 쓰면 잎이 한쪽으로 퍼진 그림에서 줄기가 구멍 밖으로 밀려난다.
+// 모든 그림의 밑동을 같은 바닥점(PLANT_GROUND)에 맞추고 height(px)만큼 보이게 키운다
 const PLANT_GROUND = 60;
-const PLANT_FRAMES = {
-  1: { size: [1086, 1448], baseX: 571, baseY: 1411, top: 60, height: 90 },
-  2: { size: [1024, 1536], baseX: 541, baseY: 1473, top: 106, height: 115 },
-  3: { size: [1024, 1536], baseX: 580, baseY: 1487, top: 90, height: 140 },
-  4: { size: [1024, 1536], baseX: 594, baseY: 1483, top: 80, height: 154 },
-  5: { size: [1024, 1536], baseX: 546, baseY: 1516, top: 20, height: 168 },
-  6: { size: [1024, 1536], baseX: 590, baseY: 1512, top: 23, height: 182 },
-  7: { size: [1024, 1536], baseX: 481, baseY: 1500, top: 14, height: 196 },
-  8: { size: [1024, 1536], baseX: 427, baseY: 1508, top: 10, height: 210 },
-  9: { size: [1086, 1448], baseX: 521, baseY: 1430, top: 16, height: 225 },
-  10: { size: [1024, 1536], baseX: 474, baseY: 1523, top: 6, height: 240 },
-  11: { size: [1024, 1536], baseX: 482, baseY: 1492, top: 42, height: 255 },
-  12: { size: [1024, 1536], baseX: 477, baseY: 1512, top: 26, height: 270 },
-  13: { size: [1086, 1448], baseX: 545, baseY: 1411, top: 41, height: 277 },
-  14: { size: [1024, 1536], baseX: 506, baseY: 1514, top: 27, height: 284 },
-  15: { size: [1086, 1448], baseX: 546, baseY: 1424, top: 32, height: 291 },
-  16: { size: [1086, 1448], baseX: 539, baseY: 1432, top: 23, height: 299 },
-  17: { size: [1086, 1448], baseX: 516, baseY: 1425, top: 31, height: 306 },
-  18: { size: [1086, 1448], baseX: 585, baseY: 1436, top: 12, height: 313 },
-  19: { size: [1086, 1448], baseX: 690, baseY: 1421, top: 16, height: 320 },
+const PLANT_ART = {
+  crocus: {
+    1: { size: [1254, 1254], baseX: 629, baseY: 1169, top: 895, height: 80 },
+    2: { size: [1254, 1254], baseX: 644, baseY: 1112, top: 581, height: 110 },
+    3: { size: [1254, 1254], baseX: 655, baseY: 1139, top: 517, height: 140 },
+    4: { size: [1254, 1254], baseX: 683, baseY: 1130, top: 401, height: 170 },
+    5: { size: [1254, 1254], baseX: 687, baseY: 1140, top: 321, height: 196 },
+    6: { size: [1254, 1254], baseX: 688, baseY: 1142, top: 295, height: 216 },
+    7: { size: [1254, 1254], baseX: 689, baseY: 1144, top: 292, height: 234 },
+    8: { size: [1254, 1254], baseX: 695, baseY: 1149, top: 277, height: 250 },
+    9: { size: [1254, 1254], baseX: 693, baseY: 1179, top: 237, height: 266 },
+    10: { size: [1254, 1254], baseX: 698, baseY: 1185, top: 237, height: 282 },
+    11: { size: [1254, 1254], baseX: 699, baseY: 1190, top: 228, height: 287.2 },
+    12: { size: [1254, 1254], baseX: 699, baseY: 1188, top: 222, height: 293 },
+    13: { size: [1254, 1254], baseX: 705, baseY: 1206, top: 156, height: 293 },
+  },
+  bellis: {
+    1: { size: [1254, 1254], baseX: 653, baseY: 1176, top: 855, height: 42 },
+    2: { size: [1254, 1254], baseX: 660, baseY: 1174, top: 815, height: 54 },
+    3: { size: [1254, 1254], baseX: 721, baseY: 1177, top: 669, height: 76 },
+    4: { size: [1254, 1254], baseX: 809, baseY: 1160, top: 599, height: 100 },
+    5: { size: [1254, 1254], baseX: 763, baseY: 1165, top: 578, height: 112 },
+    6: { size: [1254, 1254], baseX: 751, baseY: 1170, top: 499, height: 140 },
+    7: { size: [1254, 1254], baseX: 719, baseY: 1177, top: 287, height: 165 },
+    8: { size: [1254, 1254], baseX: 702, baseY: 1174, top: 190, height: 190 },
+    9: { size: [1254, 1254], baseX: 702, baseY: 1175, top: 184, height: 218 },
+    10: { size: [1254, 1254], baseX: 701, baseY: 1176, top: 169, height: 246 },
+    11: { size: [1254, 1254], baseX: 702, baseY: 1175, top: 173, height: 248.3 },
+    12: { size: [1254, 1254], baseX: 702, baseY: 1188, top: 156, height: 256.3 },
+    13: { size: [1254, 1254], baseX: 696, baseY: 1184, top: 142, height: 258.8 },
+  },
+  anemone: {
+    1: { size: [1254, 1254], baseX: 622, baseY: 1164, top: 927, height: 70 },
+    2: { size: [1254, 1254], baseX: 627, baseY: 1172, top: 863, height: 95 },
+    3: { size: [1254, 1254], baseX: 793, baseY: 1134, top: 603, height: 130 },
+    4: { size: [1254, 1254], baseX: 840, baseY: 1160, top: 518, height: 165 },
+    5: { size: [1254, 1254], baseX: 745, baseY: 1167, top: 84, height: 196 },
+    6: { size: [1254, 1254], baseX: 755, baseY: 1170, top: 108, height: 216 },
+    7: { size: [1254, 1254], baseX: 742, baseY: 1234, top: 93, height: 236 },
+    8: { size: [1254, 1254], baseX: 740, baseY: 1190, top: 63, height: 254 },
+    9: { size: [1254, 1254], baseX: 754, baseY: 1232, top: 51, height: 272 },
+    10: { size: [1254, 1254], baseX: 740, baseY: 1234, top: 2, height: 288 },
+    11: { size: [1254, 1254], baseX: 740, baseY: 1237, top: 8, height: 302 },
+    12: { size: [1254, 1254], baseX: 690, baseY: 1253, top: 20, height: 312 },
+    13: { size: [1024, 1024], baseX: 555, baseY: 981, top: 72, height: 320 },
+  },
 };
-// 각 단계의 대표 그림 (씨앗 단계는 그림 없음). 성장할 때는 사이 그림을 차례로 보여 준다
-const STAGE_FRAME = [0, 3, 8, 12, 19];
-const GROWTH_FRAME_MS = 3000;
+// 각 상태의 대표 그림 (씨앗은 그림 없음). 성장할 때는 사이 그림을 차례로 보여 준다
+// 새싹 2 · 줄기 5 · 봉오리 8 · 반개 11 · 만개 13
+const STAGE_FRAME = [0, 2, 5, 8, 11, 13];
+// 요구를 다 채운 뒤 다음 그림이 완성되기까지 걸리는 실제 시간(시간 단위).
+// 인덱스는 요구 번호. 첫 싹만 즉시 트고, 만개는 자고 일어나면 피어 있도록 길게 둔다
+const GROWTH_HOURS = [0, 3, 3, 3, 12];
+
+// 성장은 실제 시계로 진행된다. 앱을 닫아도 자라고, 다시 열면 자란 만큼 보인다
+const GROWTH_KEY = 'first-step:growth';
+
+const readGrowth = () => {
+  try {
+    const raw = localStorage.getItem(GROWTH_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    return typeof value?.stage === 'number' && typeof value?.startedAt === 'number' ? value : null;
+  } catch { return null; }
+};
+
+const writeGrowth = (value) => {
+  try {
+    if (value) localStorage.setItem(GROWTH_KEY, JSON.stringify(value));
+    else localStorage.removeItem(GROWTH_KEY);
+  } catch { /* 저장이 막힌 환경에서는 성장이 바로 끝난 것처럼 보인다 */ }
+};
+
+// nextStage로 올라가는 성장의 현재 그림 번호
+const frameAt = (nextStage, startedAt, now = Date.now()) => {
+  const from = STAGE_FRAME[nextStage - 1] ?? 0;
+  const to = STAGE_FRAME[nextStage] ?? from;
+  const span = to - from;
+  const hours = GROWTH_HOURS[nextStage - 1] ?? 0;
+  if (span <= 0 || hours <= 0) return to;
+  const perFrame = (hours * 3600000) / span;
+  const grown = Math.floor((now - startedAt) / perFrame);
+  return Math.min(to, from + Math.max(0, grown));
+};
 
 const getHourDistance = (h1, h2) => {
   const diff = Math.abs(h1 - h2);
@@ -269,7 +422,7 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
     const blocked = new Set(unavailableEnvironment);
     return Object.fromEntries(Object.entries(RESOURCE_MISSIONS).map(([kind, config]) => [kind, {
       ...config,
-      items: config.items.filter(item => !(item.id === 'curtain' && blocked.has('window'))),
+      items: config.items.filter(item => !(item.needs && blocked.has(item.needs))),
     }]));
   }, [unavailableEnvironment]);
   const [stage, setStage] = useState(0);
@@ -323,8 +476,8 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
 
   // [미션]
   const [openMission, setOpenMission] = useState(null);
-  const [photoMissionId, setPhotoMissionId] = useState(null);
   const [meditationOpen, setMeditationOpen] = useState(false);
+  const [openVerify, setOpenVerify] = useState(null);
   const [doneMissions, setDoneMissions] = useState(EMPTY_MISSIONS);
   const historyHydratedRef = useRef(false);
   const [rewardedResource, setRewardedResource] = useState(null);
@@ -349,6 +502,7 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
       Math.min(100, (restored[kind].length / (VESSEL[stageRef.current] ?? config.items.length)) * 100),
     ]));
     setWaterExp(levels.water);
+    setSoilExp(levels.soil);
     sunAmountRef.current = levels.sun;
     setSunExp(levels.sun);
     airAmountRef.current = levels.air;
@@ -362,10 +516,12 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
   }, [rewardedResource]);
   useEffect(() => {
     if (!missionRequest) return;
-    const mission = PHOTO_MISSIONS[missionRequest.missionId];
-    if (mission) {
-      setOpenMission(mission.kind);
-      setPhotoMissionId(missionRequest.missionId);
+    const kind = RESOURCE_KINDS.find((key) =>
+      RESOURCE_MISSIONS[key].items.some((item) => item.id === missionRequest.missionId));
+    if (kind) {
+      const item = RESOURCE_MISSIONS[kind].items.find((entry) => entry.id === missionRequest.missionId);
+      setOpenMission(kind);
+      setOpenVerify({ kind, item });
     }
     onMissionRequestHandled?.(missionRequest.token);
   }, [missionRequest, onMissionRequestHandled]);
@@ -386,7 +542,7 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
     const { items } = resourceMissions[kind];
     onMissionComplete?.(createMissionRecord({
       missionId: id, kind, title: items.find(item => item.id === id).label, photo,
-      method: photo ? 'photo' : id === 'meditate' ? 'timer' : 'manual',
+      method: photo ? 'photo' : (items.find(item => item.id === id)?.verify ?? 'manual'),
     }));
     const share = 100 / vesselSize;
     const { pending, exp } = missionFill[kind];
@@ -472,37 +628,55 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
   }, [stopCharging, stopPouring]);
 
   // [꽃 그림] 지금 보이는 그림 번호 (0 = 없음)
-  const [plantFrame, setPlantFrame] = useState(STAGE_FRAME[0]);
-  const growthTimers = useRef([]);
   const stageRef = useRef(stage);
   stageRef.current = stage;
 
-  const clearGrowthTimers = () => {
-    growthTimers.current.forEach(clearTimeout);
-    growthTimers.current = [];
-  };
+  const [plantFrame, setPlantFrame] = useState(() => {
+    const saved = readGrowth();
+    return saved ? frameAt(saved.stage, saved.startedAt) : (STAGE_FRAME[0] ?? 0);
+  });
 
-  // 단계를 바꾼다. 한 단계 자랄 때는 사이 그림을 3초씩 보여 준 뒤 대표 그림에서 멈춘다
+  // 단계를 바꾼다. 다음 그림까지 걸리는 시간은 GROWTH_HOURS가 정한다
   const goToStage = useCallback((nextStage) => {
     const prevStage = stageRef.current;
-    clearGrowthTimers();
     setStage(nextStage);
-    if (nextStage !== prevStage + 1) {
-      setPlantFrame(STAGE_FRAME[nextStage]);
+    if (nextStage !== prevStage + 1 || (GROWTH_HOURS[prevStage] ?? 0) <= 0) {
+      writeGrowth(null);
+      setPlantFrame(STAGE_FRAME[nextStage] ?? 0);
       return;
     }
-    const from = STAGE_FRAME[prevStage] + 1;
-    for (let frame = from; frame <= STAGE_FRAME[nextStage]; frame++) {
-      growthTimers.current.push(setTimeout(() => setPlantFrame(frame), (frame - from) * GROWTH_FRAME_MS));
-    }
+    writeGrowth({ stage: nextStage, startedAt: Date.now() });
+    setPlantFrame(STAGE_FRAME[prevStage] ?? 0);
   }, []);
 
-  useEffect(() => clearGrowthTimers, []);
-
-  // 그림이 바뀔 때 깜빡이지 않도록 미리 받아 둔다
+  // 1분마다, 그리고 화면이 다시 보일 때 경과 시간으로 그림을 다시 계산한다
   useEffect(() => {
-    Object.keys(PLANT_FRAMES).forEach((frame) => { new Image().src = `${BASE_URL}${frame}.png`; });
-  }, []);
+    const saved = readGrowth();
+    if (!saved || saved.stage !== stage) {
+      if (saved) writeGrowth(null);
+      setPlantFrame(STAGE_FRAME[stage] ?? 0);
+      return undefined;
+    }
+    const tick = () => {
+      const frame = frameAt(saved.stage, saved.startedAt);
+      setPlantFrame(frame);
+      if (frame >= (STAGE_FRAME[saved.stage] ?? 0)) writeGrowth(null);
+    };
+    tick();
+    const timer = setInterval(tick, 60000);
+    const onVisible = () => { if (!document.hidden) tick(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [stage]);
+
+  // 그림이 바뀔 때 깜빡이지 않도록 고른 꽃의 그림을 미리 받아 둔다
+  useEffect(() => {
+    const art = FLOWERS[flower]?.art ?? FLOWERS.crocus.art;
+    Object.keys(PLANT_ART[art]).forEach((frame) => { new Image().src = `${BASE_URL}${art}${frame}.png`; });
+  }, [flower]);
 
   // [성장] 한 단계에서 네 원소를 각각 한 번씩 끝까지 주면 다음 단계로 자란다
   // supplying: 가득 채워 주기 시작한 원소 (도중에 멈춰도 이어서 줄 수 있음)
@@ -511,8 +685,11 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
   const [given, setGiven] = useState(EMPTY_COUNTS);
   const flowerDef = FLOWERS[flower] ?? FLOWERS.crocus;
   // 요소 → 역할(main/second/third). 뱃지 순서와 공급 횟수가 여기서 나온다
-  const roleOf = (kind) => ROLES.find((role) => flowerDef[role] === kind) ?? 'third';
-  const orderOf = (kind) => ROLES.indexOf(roleOf(kind));
+  const roleOf = (kind) => (kind === 'soil'
+    ? 'soil'
+    : ROLES.find((role) => flowerDef[role] === kind) ?? 'third');
+  // 뱃지 순서: 주 요소 → 보조 1 → 보조 2 → 흙
+  const orderOf = (kind) => (kind === 'soil' ? ROLES.length : ROLES.indexOf(roleOf(kind)));
   const supplyNeeded = (kind) => SUPPLY_SHAPE[roleOf(kind)][stage] ?? 0;
   const supplyLocked = (kind) => supplyNeeded(kind) === 0;
   const supplyDone = (kind) => given[kind] >= supplyNeeded(kind);
@@ -520,6 +697,8 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
   const givenCount = RESOURCE_KINDS.filter(supplyDone).length;
 
   const isFullyGrown = stage === LAST_STAGE;
+  // 자라는 동안에는 공급을 열지 않는다. 미션은 할 수 있고 그릇에만 모인다
+  const isGrowing = plantFrame < (STAGE_FRAME[stage] ?? 0);
 
   const resourceControl = {
     water: { active: isWaterActive, setActive: setIsWaterActive, exp: waterExp, onPause: stopPouring },
@@ -554,32 +733,65 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
     return () => clearTimeout(timer);
   }, [givenCount, isFullyGrown, goToStage]);
 
-  // 요소를 고르지 않았을 때 보여 줄 추천 미션 3개 — 날짜로 고정해 하루 동안 같은 것이 뜬다
-  const recommendedMissions = useMemo(() => {
+  // 요소마다 지금 보여 줄 미션 3개.
+  // 단계가 오를수록 높은 tier가 섞이고, 같은 결에서 두 개를 뽑지 않는다.
+  // 날짜·단계·공급 횟수로 고정해서 한 그릇을 채우는 동안에는 같은 셋이 뜬다
+  const missionSlate = useMemo(() => {
     const now = new Date();
-    const seed = now.getFullYear() * 372 + now.getMonth() * 31 + now.getDate();
-    const pool = [];
-    RESOURCE_KINDS.forEach((kind) => {
-      const need = SUPPLY_SHAPE[roleOf(kind)][stage];
+    const day = now.getFullYear() * 372 + now.getMonth() * 31 + now.getDate();
+    const weights = TIER_WEIGHT[stage] ?? TIER_WEIGHT[TIER_WEIGHT.length - 1];
+    const weightOf = (item) => weights[item.tier - 1] ?? 0;
+    return Object.fromEntries(RESOURCE_KINDS.map((kind) => {
+      let seed = (day * 131 + stage * 17 + (given[kind] ?? 0) * 7 + kind.length * 101) % 233280;
+      const random = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+      const pool = resourceMissions[kind].items;
+      const picked = [];
+      const usedStrands = new Set();
+      while (picked.length < 3) {
+        const fresh = pool.filter((item) => !picked.includes(item) && !usedStrands.has(item.strand));
+        // 결이 모두 소진되면 결 제한을 풀어 빈 자리를 채운다
+        const rest = fresh.length ? fresh : pool.filter((item) => !picked.includes(item));
+        if (!rest.length) break;
+        // 이 단계에서 확률이 0인 tier는 뽑지 않는다. 전부 0이면 가장 낮은 tier를 쓴다
+        const open = rest.filter((item) => weightOf(item) > 0);
+        const candidates = open.length ? open : [[...rest].sort((a, b) => a.tier - b.tier)[0]];
+        const total = candidates.reduce((sum, item) => sum + Math.max(weightOf(item), 0.001), 0);
+        let roll = random() * total;
+        let chosen = candidates[candidates.length - 1];
+        for (const item of candidates) {
+          roll -= Math.max(weightOf(item), 0.001);
+          if (roll <= 0) { chosen = item; break; }
+        }
+        picked.push(chosen);
+        usedStrands.add(chosen.strand);
+      }
+      return [kind, picked];
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resourceMissions, stage, given]);
+
+  // 요소를 고르지 않았을 때 보여 줄 추천 미션 3개.
+  // 각 요소의 셋에서 아직 안 한 첫 미션을 하나씩 가져와, 주 요소부터 최대 3개를 보여 준다
+  const recommendedMissions = useMemo(() => {
+    const picked = [];
+    [...RESOURCE_KINDS].sort((a, b) => orderOf(a) - orderOf(b)).forEach((kind) => {
+      const need = SUPPLY_SHAPE[roleOf(kind)][stage] ?? 0;
       if (need > 0 && given[kind] >= need) return;
       if (doneMissions[kind].length >= (VESSEL[stage] ?? 1)) return;
-      resourceMissions[kind].items.forEach((item) => {
-        if (!doneMissions[kind].includes(item.id)) pool.push({ kind, ...item });
-      });
+      const next = (missionSlate[kind] ?? []).find((item) => !doneMissions[kind].includes(item.id));
+      if (next) picked.push({ kind, ...next });
     });
-    return pool
-      .map((item, i) => ({ item, order: ((i + 1) * 9301 + seed * 49297) % 233280 }))
-      .sort((a, b) => a.order - b.order)
-      .slice(0, 3)
-      .map((row) => row.item);
+    return picked.slice(0, 3);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [given, doneMissions, resourceMissions, stage, flower]);
+  }, [missionSlate, given, doneMissions, stage, flower]);
 
   const handleBadgeClick = (kind) => {
     const { active, setActive, exp, onPause } = resourceControl[kind];
     if (active) { setActive(false); onPause?.(); }
     // 이번 단계에 아직 필요 없는 요소도 미션은 열린다. 그릇에 모아 두었다가 다음 단계에 준다
     else if (supplyLocked(kind)) setOpenMission((open) => (open === kind ? null : kind));
+    // 자라는 동안에는 공급하지 않는다. 미션은 계속 할 수 있고 그릇에만 모인다
+    else if (isGrowing) setOpenMission((open) => (open === kind ? null : kind));
     else if (supplyDone(kind)) return;
     else if (supplying[kind] && exp > 0) setActive(true);
     else if (exp >= 99) {
@@ -595,15 +807,18 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
   // 추천 카드와 미션 목록 체크박스가 같은 경로를 쓴다
   const startMissionItem = (kind, id) => {
     if (doneMissions[kind].includes(id)) return;
-    if (PHOTO_MISSIONS[id]?.kind === kind) setPhotoMissionId(id);
-    else if (kind === 'air' && id === 'meditate') setMeditationOpen(true);
-    else toggleMission(kind, id);
+    const item = resourceMissions[kind].items.find((entry) => entry.id === id);
+    if (!item) return;
+    // 모든 미션이 같은 인증 창을 쓴다. AI 판정 여부는 창 안에서 갈린다
+    if (kind === 'air' && id === 'meditate') setMeditationOpen(true);
+    else setOpenVerify({ kind, item });
   };
 
 
   const badgeStatus = (kind) => {
     const { active, exp } = resourceControl[kind];
     if (active) return '사용 중, 눌러 중지';
+    if (isGrowing) return `자라는 중, 눌러 ${resourceMissions[kind].name} 미션 보기`;
     if (supplyLocked(kind)) return `아직 줄 수 없어요, 눌러 ${resourceMissions[kind].name} 미션 보기`;
     if (supplyDone(kind)) return '이번 단계 완료';
     if (supplying[kind] && exp > 0) return '눌러 이어서 주기';
@@ -1291,21 +1506,21 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
     const onKey = (e) => {
       if (e.repeat || e.key !== '1') return;
       if (e.target.closest?.('input, textarea, select')) return;
-      if (photoMissionId) {
-        e.preventDefault();
-        const kind = PHOTO_MISSIONS[photoMissionId].kind;
-        if (!doneMissions[kind].includes(photoMissionId)) toggleMission(kind, photoMissionId);
-        setPhotoMissionId(null);
-        return;
-      }
       if (meditationOpen) {
         e.preventDefault();
         if (!doneMissions.air.includes('meditate')) toggleMission('air', 'meditate');
         setMeditationOpen(false);
         return;
       }
+      if (openVerify) {
+        e.preventDefault();
+        const { kind, item } = openVerify;
+        if (!doneMissions[kind].includes(item.id)) toggleMission(kind, item.id);
+        setOpenVerify(null);
+        return;
+      }
       if (!openMission) return;
-      const next = resourceMissions[openMission].items
+      const next = (missionSlate[openMission] ?? [])
         .find((item) => !doneMissions[openMission].includes(item.id));
       if (!next) return;
       e.preventDefault();
@@ -1314,7 +1529,7 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openMission, photoMissionId, meditationOpen, doneMissions, resourceMissions, stage]);
+  }, [openMission, meditationOpen, openVerify, doneMissions, missionSlate, stage]);
 
   const weights = useMemo(() => {
     const dawn = calculateWeight(currentHour, 6, 4.5);
@@ -1621,6 +1836,61 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
         <span className="resource-amount">{badgeAmount('air')}</span>
         </div>
 
+        {/* 4. [흙 뱃지] */}
+        <div className="resource-cell" data-charging={chargingResource === 'soil' || isSoilFilling} data-given={supplyDone('soil') && !supplyLocked('soil')} data-rewarded={rewardedResource === 'soil'} data-rank={roleOf('soil')} data-locked={supplyLocked('soil')}
+          style={{ order: orderOf('soil'), '--reward-accent': RESOURCE_THEMES.soil.accent }}>
+        <motion.button
+          className="resource-badge" type="button"
+          aria-label={`흙 ${Math.round(soilExp)}%, ${badgeStatus('soil')}`}
+          aria-disabled={supplyDone('soil') && !supplyLocked('soil')}
+          aria-pressed={isSoilActive}
+          aria-expanded={openMission === 'soil'}
+          aria-controls="resource-missions"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+          whileHover={{ scale: 1.06, y: -2 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={(e) => { e.stopPropagation(); handleBadgeClick('soil'); }}
+          style={crayonBadgeStyle}
+        >
+          <canvas
+            ref={soilCanvasRef}
+            width={104}
+            height={104}
+            style={crayonLayerStyle}
+          />
+
+          <CrayonRing
+            color={isSoilActive ? '#7a4d2c' : soilExp >= 99 ? '#9c6a42' : CRAYON_IDLE}
+            strong={isSoilActive || soilExp >= 99}
+          />
+
+          <svg
+            width="44"
+            height="44"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={isSoilActive || soilExp >= 99 ? CRAYON_PAPER : CRAYON_IDLE}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{
+              position: 'relative',
+              zIndex: 4,
+              filter: 'url(#crayon-texture)',
+              transition: 'stroke 0.3s ease',
+            }}
+          >
+            <path d="M12 21v-8" />
+            <path d="M12 13c0-3 2-5 5-5 0 3-2 5-5 5z" />
+            <path d="M12 13c0-3-2-5-5-5 0 3 2 5 5 5z" />
+          </svg>
+        </motion.button>
+        <span className="resource-name">흙</span>
+        <span className="resource-amount">{badgeAmount('soil')}</span>
+        </div>
+
       </div>
     </>
   );
@@ -1630,7 +1900,8 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
       {/* 미션 패널: 뱃지가 가려지지 않도록 뱃지 아래로 펼친다 */}
       <AnimatePresence initial={false} mode="wait">
         {openMission ? (() => {
-          const { name, accent, soft, line, items } = resourceMissions[openMission];
+          const { name, accent, soft, line } = resourceMissions[openMission];
+          const items = missionSlate[openMission] ?? [];
           const { filling, exp } = missionFill[openMission];
           const visibleIds = new Set(items.map(item => item.id));
           const done = doneMissions[openMission].filter(id => visibleIds.has(id));
@@ -1729,7 +2000,7 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
                   );
                 })}
               </ul>
-              <p className="mission-hint">뱃지를 누르면 그 요소의 미션을 모두 볼 수 있어요</p>
+              <p className="mission-hint">뱃지를 누르면 그 요소의 미션을 볼 수 있어요</p>
             </div>
           </motion.section>
         ) : null}
@@ -2005,11 +2276,12 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
           {/* 꽃 그림: 밑동을 바닥점에 고정한 0×0 기준점 위에 얹고, 바뀔 때는 겹쳐서 부드럽게 교체만 한다 */}
           <AnimatePresence initial={false}>
             {plantFrame > 0 && (() => {
-              const art = PLANT_FRAMES[plantFrame];
+              const art = PLANT_ART[flowerDef.art]?.[plantFrame];
+              if (!art) return null;
               const k = art.height / (art.baseY - art.top);
               return (
                 <motion.div
-                  key={plantFrame}
+                  key={`${flowerDef.art}-${plantFrame}`}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
@@ -2024,7 +2296,7 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
                   }}
                 >
                   <img
-                    src={`${BASE_URL}${plantFrame}.png`}
+                    src={`${BASE_URL}${flowerDef.art}${plantFrame}.png`}
                     alt=""
                     draggable={false}
                     style={{
@@ -2242,18 +2514,21 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
         </section>
       )}
       {view === 'missions' && children}
-      {photoMissionId && <PhotoMission key={photoMissionId} missionId={photoMissionId}
-        onClose={() => setPhotoMissionId(null)}
-        onComplete={(photo) => {
-          const kind = PHOTO_MISSIONS[photoMissionId].kind;
-          if (!doneMissions[kind].includes(photoMissionId)) toggleMission(kind, photoMissionId, photo);
-          setPhotoMissionId(null);
-        }} />}
       {meditationOpen && <MeditationMission
         onClose={() => setMeditationOpen(false)}
         onComplete={() => {
           if (!doneMissions.air.includes('meditate')) toggleMission('air', 'meditate');
           setMeditationOpen(false);
+        }} />}
+      {openVerify && <MissionVerify
+        key={`${openVerify.kind}-${openVerify.item.id}`}
+        kind={openVerify.kind}
+        mission={openVerify.item}
+        onClose={() => setOpenVerify(null)}
+        onDone={(photo) => {
+          const { kind, item } = openVerify;
+          if (!doneMissions[kind].includes(item.id)) toggleMission(kind, item.id, photo ?? null);
+          setOpenVerify(null);
         }} />}
     </main>
   );
