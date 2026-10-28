@@ -8,6 +8,7 @@ import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 import FirstFlowerAcquisition from './FirstFlowerAcquisition.jsx';
 import useUserFlower from './useUserFlower.js';
 import { growthStorageKey } from '../shared/userFlower.js';
+import { COLOR_FLOWERS } from '../shared/flowerColor.js';
 
 const TABS = [ ['flower', '꽃'], ['missions', '미션'], ['journal', '기록'], ['me', '나'] ];
 // 예전 사진 미션 목록. 이제 미션 탭에서 요소 뱃지를 눌러 고르므로 꺼 두었다.
@@ -204,16 +205,18 @@ function Profile({ days, stage, flowerName, flowerError, flowerChanging, onChang
   </Dialog>}</>;
 }
 
-function FlowerOptions({ currentFlower, onPick, disabled = false }) {
-  return <div className="fs-flower-list">
+function FlowerOptions({ currentFlower, onPick, disabled = false, showColors = false }) {
+  const Card = onPick ? 'button' : 'div';
+  return <div className={`fs-flower-list${showColors ? ' fs-flower-guide' : ''}`} role={showColors ? 'group' : undefined} aria-label={showColors ? '만날 수 있는 꽃과 찾을 색' : undefined}>
     {FLOWER_CHOICES.map(item => (
-      <button type="button" key={item.id} className="fs-flower-card" disabled={disabled}
-        aria-label={`${item.name} 고르기`} aria-pressed={currentFlower ? currentFlower === item.id : undefined}
-        onClick={() => onPick(item.id)}>
+      <Card type={onPick ? 'button' : undefined} key={item.id} className="fs-flower-card" disabled={onPick ? disabled : undefined}
+        aria-label={onPick ? `${item.name} 고르기` : undefined} aria-pressed={onPick && currentFlower ? currentFlower === item.id : undefined}
+        onClick={onPick ? () => onPick(item.id) : undefined}>
         {FLOWER_ART[item.id]}
         <strong>{item.name}</strong>
+        {showColors && Object.entries(COLOR_FLOWERS).filter(([, flower]) => flower.id === item.id).map(([color, flower]) => <span key={color} className={`fs-flower-color fs-flower-color-${color}`}><span aria-hidden="true" />{flower.label}</span>)}
         {currentFlower === item.id && <span className="fs-flower-current">현재 꽃</span>}
-      </button>
+      </Card>
     ))}
   </div>;
 }
@@ -262,7 +265,7 @@ function UserTabApp({ userId, unavailableEnvironment = [], onSignOut }) {
     <p role="status">{userFlower.loading ? '나의 씨앗을 불러오고 있어요…' : userFlower.error}</p>
     {!userFlower.loading && <><button type="button" className="fs-primary" onClick={userFlower.retry}>다시 불러오기</button><button type="button" className="fs-text-button" onClick={onSignOut}>로그아웃</button></>}
   </div></main></div>;
-  if (!flower) return <FirstFlowerAcquisition onAcquire={userFlower.acquire} />;
+  if (!flower) return <FirstFlowerAcquisition onAcquire={userFlower.acquire} flowerGuide={<FlowerOptions showColors />} />;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     {userFlower.error && <p className="fs-flower-sync" role="status">{userFlower.error}<button type="button" onClick={userFlower.retry}>다시 연결</button></p>}
     <div className="fs-content" ref={pageRef}>

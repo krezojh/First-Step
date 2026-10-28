@@ -9,7 +9,7 @@ const RETRY_MESSAGES = {
   'mixed-colors': '여러 색이 함께 보여요. 마음에 드는 한 가지 색을 가운데 크게 담아볼까요?',
 };
 
-export default function FirstFlowerAcquisition({ onAcquire }) {
+export default function FirstFlowerAcquisition({ onAcquire, flowerGuide }) {
   const camera = useRef(null);
   const selection = useRef(0);
   const photoUrl = useRef(null);
@@ -72,7 +72,8 @@ export default function FirstFlowerAcquisition({ onAcquire }) {
     <header className="fs-brand"><span>First Step 🍃</span></header>
     <div className="fs-page-body">
       <h1>마음에 드는 색을<br />찾아볼까요?</h1>
-      <p className="fs-subtitle">주변의 빨강·초록·파랑 중 마음에 드는 색을 사진 가운데 크게 담아주세요. 어떤 꽃을 만날지 함께 알아봐요.</p>
+      <p className="fs-subtitle">함께 키울 꽃을 살펴보고, 마음에 드는 꽃의 색을 주변에서 찾아 사진 가운데 크게 담아주세요.</p>
+      {flowerGuide}
       <div className="fs-color-preview">
         {photo ? <div className="fs-color-photo"><img src={photo} alt="색을 찾기 위해 촬영한 사진" /><span className="fs-color-roi" aria-hidden="true" /></div>
           : <div className="fs-color-placeholder"><span aria-hidden="true">⌗</span><p>마음에 드는 색을 가운데에</p></div>}
@@ -82,7 +83,7 @@ export default function FirstFlowerAcquisition({ onAcquire }) {
       <p className="fs-color-status" role="status" aria-live="polite">
         {status === 'checking' ? '사진의 색을 살펴보고 있어요…'
           : status === 'saving' ? '씨앗을 저장하고 있어요…'
-          : message || (flower ? `${flower.label}에서 ${flower.name} 씨앗을 찾았어요!` : '천천히 주변을 둘러봐도 괜찮아요.')}
+          : message || (flower ? `${flower.label}에서 ${flower.name} 씨앗을 찾았어요!` : '')}
       </p>
       {flower && <button type="button" className="fs-primary" disabled={locked} onClick={acquire}>{status === 'saving' ? '저장하는 중…' : `${flower.name} 씨앗 받고 키우기`}</button>}
       <button type="button" className={flower ? 'fs-text-button' : 'fs-primary'} disabled={locked} onClick={() => camera.current.click()}>{photo || status === 'retry' ? '다시 촬영하기' : '사진 촬영하기'}</button>
