@@ -7,7 +7,7 @@ import ResourceIcon from './ResourceIcon.jsx';
 import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 import FirstFlowerAcquisition from './FirstFlowerAcquisition.jsx';
 import useUserFlower from './useUserFlower.js';
-import { growthStorageKey } from '../shared/userFlower.js';
+import useGarden from './useGarden.js';
 import { COLOR_FLOWERS } from '../shared/flowerColor.js';
 
 const TABS = [ ['flower', '꽃'], ['missions', '미션'], ['journal', '기록'], ['me', '나'] ];
@@ -127,7 +127,7 @@ export function Missions({ history, onStartMission, unavailableEnvironment = [] 
     const now = new Date();
     return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
   };
-  const completedRecords = history.records.filter(record => record.method === 'photo' && isToday(record.completedAt));
+  const completedRecords = history.records.filter(record => isToday(record.completedAt));
   const completedIds = new Set(completedRecords.map(record => record.missionId));
   const availableForHome = MISSIONS.filter(mission => !(mission.id === 'curtain' && unavailableEnvironment.includes('window')));
   const visibleMissions = availableForHome.filter(mission => filter === 'completed' ? completedIds.has(mission.id) : !completedIds.has(mission.id));
@@ -251,6 +251,7 @@ function UserTabApp({ userId, unavailableEnvironment = [], onSignOut }) {
   const [gardenStage, setGardenStage] = useState(0);
   const userFlower = useUserFlower(userId);
   const flower = userFlower.record?.flower_id;
+  const garden = useGarden(userId, Boolean(flower));
   const startedAt = userFlower.record?.acquired_at || new Date().toISOString();
   const [largeText, setLargeText] = useSaved('first-step:large-text', false, value => typeof value === 'boolean');
   const pageRef = useRef(null);
@@ -266,10 +267,15 @@ function UserTabApp({ userId, unavailableEnvironment = [], onSignOut }) {
     {!userFlower.loading && <><button type="button" className="fs-primary" onClick={userFlower.retry}>다시 불러오기</button><button type="button" className="fs-text-button" onClick={onSignOut}>로그아웃</button></>}
   </div></main></div>;
   if (!flower) return <FirstFlowerAcquisition onAcquire={userFlower.acquire} flowerGuide={<FlowerOptions showColors />} />;
+  if (!garden.ready) return <div className="fs-shell"><main className="fs-page"><Brand /><div className="fs-page-body">
+    <p role="status">{garden.error ? '정원을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.' : '나의 정원을 불러오고 있어요…'}</p>
+    {garden.error && <><button type="button" className="fs-primary" onClick={garden.retry}>다시 불러오기</button><button type="button" className="fs-text-button" onClick={onSignOut}>로그아웃</button></>}
+  </div></main></div>;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     {userFlower.error && <p className="fs-flower-sync" role="status">{userFlower.error}<button type="button" onClick={userFlower.retry}>다시 연결</button></p>}
-    <div className="fs-content" ref={pageRef}>
-      <Activity mode={tab === 'flower' || tab === 'missions' ? 'visible' : 'hidden'}><div className="fs-garden" data-view={tab}><App view={tab === 'missions' ? 'missions' : 'flower'} flower={flower} growthKey={growthStorageKey(userId)} missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} missionRecords={history.records} missionHistoryLoading={history.loading} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
+    {garden.error && <p className="fs-flower-sync" role="status">{garden.conflict ? '다른 화면에서 정원이 변경됐어요. 이 기기의 미전송 상태는 복구용으로 보관하고 서버의 최신 정원을 불러옵니다.' : '정원을 서버에 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'}<button type="button" onClick={garden.retry}>{garden.conflict ? '최신 정원 불러오기' : '다시 연결'}</button></p>}
+    <div className="fs-content" ref={pageRef} inert={garden.conflict}>
+      <Activity mode={tab === 'flower' || tab === 'missions' ? 'visible' : 'hidden'}><div className="fs-garden" data-view={tab}><App key={garden.generation} view={tab === 'missions' ? 'missions' : 'flower'} flower={flower} initialGarden={garden.state} onGardenChange={garden.update} missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
       {tab !== 'flower' && (tab !== 'missions' || SHOW_LEGACY_MISSION_LIST) && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'missions' && <Missions history={history} onStartMission={startMission} unavailableEnvironment={unavailableEnvironment} />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}

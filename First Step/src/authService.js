@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from './supabaseClient.js';
+import { createMissionRepository } from '../shared/missionSync.js';
 
 export const CONSENT_DOCUMENT_TYPES = ['service', 'privacy', 'ai'];
 export const CONSENT_VERSION = import.meta.env.VITE_CONSENT_VERSION?.trim() || null;
@@ -108,32 +109,9 @@ export async function saveConsents(userId, acceptedAt) {
 }
 
 export async function loadMissionRecords(userId) {
-  const { data, error } = await requireSupabase()
-    .from('mission_completions')
-    .select('id, mission_id, kind, title, method, completed_at')
-    .eq('user_id', userId)
-    .order('completed_at', { ascending: false });
-  if (error) throw error;
-  return (data || []).map(row => ({
-    id: row.id,
-    missionId: row.mission_id,
-    kind: row.kind,
-    title: row.title,
-    method: row.method,
-    completedAt: row.completed_at,
-    photo: null,
-  }));
+  return createMissionRepository(requireSupabase()).load(userId);
 }
 
 export async function saveMissionRecordForUser(userId, record) {
-  const { error } = await requireSupabase().from('mission_completions').upsert({
-    id: record.id,
-    user_id: userId,
-    mission_id: record.missionId,
-    kind: record.kind,
-    title: record.title,
-    method: record.method,
-    completed_at: record.completedAt,
-  });
-  if (error) throw error;
+  return createMissionRepository(requireSupabase()).save(userId, record);
 }

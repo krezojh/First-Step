@@ -59,3 +59,16 @@ test('mission tab removes a window mission when the onboarding survey says there
     assert.ok(html.includes('전등 켜기'));
   } finally { await server.close(); }
 });
+
+test('capture completion still counts as completed after preserving its actual method', async () => {
+  const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    const { Missions } = await server.ssrLoadModule('/src/TabApp.jsx');
+    const html = renderToStaticMarkup(React.createElement(Missions, {
+      history: { records: [{ id: 'capture', missionId: 'curtain', method: 'capture', completedAt: new Date().toISOString() }] },
+      onStartMission() {},
+    }));
+    assert.ok(!html.includes('커튼 열기'));
+    assert.ok(html.includes('전등 켜기'));
+  } finally { await server.close(); }
+});

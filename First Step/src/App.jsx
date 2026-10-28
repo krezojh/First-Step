@@ -6,6 +6,7 @@ import { MissionVerify } from './VerifyMissions.jsx';
 import ResourceIcon from './ResourceIcon.jsx';
 import { createMissionRecord } from '../shared/missionHistory.js';
 import { RESOURCE_THEMES } from '../shared/resourceThemes.js';
+import { emptyGarden, frameAt, GROWTH_HOURS, STAGE_FRAME } from '../shared/gardenState.js';
 import gardenBackground from '../public/gardenc.png';
 
 const BASE_URL =
@@ -275,8 +276,6 @@ const withJosa = (word, withBatchim, withoutBatchim) => {
 };
 
 const RESOURCE_KINDS = Object.keys(RESOURCE_MISSIONS);
-const EMPTY_MISSIONS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, []]));
-const EMPTY_FLAGS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, false]));
 const EMPTY_COUNTS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, 0]));
 // ── 공급·그릇 표 ──────────────────────────────
 // 상태는 6개(씨앗~만개), 요구는 5개다. 마지막 상태인 만개에는 요구가 없다
@@ -369,44 +368,6 @@ const PLANT_ART = {
     13: { size: [1024, 1024], baseX: 555, baseY: 981, top: 72, height: 320 },
   },
 };
-// 각 상태의 대표 그림 (씨앗은 그림 없음). 성장할 때는 사이 그림을 차례로 보여 준다
-// 새싹 2 · 줄기 5 · 봉오리 8 · 반개 11 · 만개 13
-const STAGE_FRAME = [0, 2, 5, 8, 11, 13];
-// 요구를 다 채운 뒤 다음 그림이 완성되기까지 걸리는 실제 시간(시간 단위).
-// 인덱스는 요구 번호. 첫 싹만 즉시 트고, 만개는 자고 일어나면 피어 있도록 길게 둔다
-const GROWTH_HOURS = [0, 3, 3, 3, 12];
-
-// 성장은 실제 시계로 진행된다. 앱을 닫아도 자라고, 다시 열면 자란 만큼 보인다
-const GROWTH_KEY = 'first-step:growth';
-
-const readGrowth = (key = GROWTH_KEY) => {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const value = JSON.parse(raw);
-    return typeof value?.stage === 'number' && typeof value?.startedAt === 'number' ? value : null;
-  } catch { return null; }
-};
-
-const writeGrowth = (value, key = GROWTH_KEY) => {
-  try {
-    if (value) localStorage.setItem(key, JSON.stringify(value));
-    else localStorage.removeItem(key);
-  } catch { /* 저장이 막힌 환경에서는 성장이 바로 끝난 것처럼 보인다 */ }
-};
-
-// nextStage로 올라가는 성장의 현재 그림 번호
-const frameAt = (nextStage, startedAt, now = Date.now()) => {
-  const from = STAGE_FRAME[nextStage - 1] ?? 0;
-  const to = STAGE_FRAME[nextStage] ?? from;
-  const span = to - from;
-  const hours = GROWTH_HOURS[nextStage - 1] ?? 0;
-  if (span <= 0 || hours <= 0) return to;
-  const perFrame = (hours * 3600000) / span;
-  const grown = Math.floor((now - startedAt) / perFrame);
-  return Math.min(to, from + Math.max(0, grown));
-};
-
 const getHourDistance = (h1, h2) => {
   const diff = Math.abs(h1 - h2);
   return Math.min(diff, 24 - diff);
@@ -418,7 +379,8 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App({ view = 'flower', flower = 'crocus', growthKey = GROWTH_KEY, children, onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRecords = [], missionHistoryLoading = false, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
+export default function App({ view = 'flower', flower = 'crocus', initialGarden, onGardenChange, children, onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
+  const [restored] = useState(() => initialGarden ?? emptyGarden());
   const resourceMissions = useMemo(() => {
     const blocked = new Set(unavailableEnvironment);
     return Object.fromEntries(Object.entries(RESOURCE_MISSIONS).map(([kind, config]) => [kind, {
@@ -426,21 +388,23 @@ export default function App({ view = 'flower', flower = 'crocus', growthKey = GR
       items: config.items.filter(item => !(item.needs && blocked.has(item.needs))),
     }]));
   }, [unavailableEnvironment]);
-  const [stage, setStage] = useState(0);
+  const [stage, setStage] = useState(restored.stage);
+  const [growthStartedAt, setGrowthStartedAt] = useState(restored.growthStartedAt);
+  const [advanceAt, setAdvanceAt] = useState(restored.advanceAt);
   useEffect(() => { onStageChange?.(stage); }, [stage, onStageChange]);
 
   // [햇빛]
-  const [sunExp, setSunExp] = useState(0);
+  const [sunExp, setSunExp] = useState(restored.resources.sun);
   const [isSunActive, setIsSunActive] = useState(false);
   const isChargingSunRef = useRef(false);
-  const sunAmountRef = useRef(0);
+  const sunAmountRef = useRef(restored.resources.sun);
   const [sunCanvas, setSunCanvas] = useState(null);
   const sunFlareParticles = useRef([]);
   const [isSunFilling, setIsSunFilling] = useState(false);
   const pendingSunRef = useRef(0);
 
   // [물]
-  const [waterExp, setWaterExp] = useState(0);
+  const [waterExp, setWaterExp] = useState(restored.resources.water);
   const [isWaterActive, setIsWaterActive] = useState(false);
   const isChargingWaterRef = useRef(false);
   const [isWaterChargingState, setIsWaterChargingState] = useState(false);
@@ -454,21 +418,21 @@ export default function App({ view = 'flower', flower = 'crocus', growthKey = GR
   const isPouring = isWaterActive && isMouseDown;
 
   // [바람]
-  const [lifeExp, setLifeExp] = useState(0);
+  const [lifeExp, setLifeExp] = useState(restored.resources.air);
   const [isWindActive, setIsWindActive] = useState(false);
   const isBlowingUpdraftRef = useRef(false);
-  const airAmountRef = useRef(0);
+  const airAmountRef = useRef(restored.resources.air);
   const [balloonCanvas, setBalloonCanvas] = useState(null);
   const balloonParticles = useRef([]);
   const [isAirFilling, setIsAirFilling] = useState(false);
   const pendingAirRef = useRef(0);
 
   // [흙]
-  const [soilExp, setSoilExp] = useState(0);
+  const [soilExp, setSoilExp] = useState(restored.resources.soil);
   const [isSoilActive, setIsSoilActive] = useState(false);
   const isChargingSoilRef = useRef(false);
   const soilCanvasRef = useRef(null);
-  const soilTerrainCols = useRef(new Float32Array(104));
+  const soilTerrainCols = useRef(new Float32Array(104).fill(restored.resources.soil * 88 / 104));
   const soilParticles = useRef([]);
   const [isSoilFilling, setIsSoilFilling] = useState(false);
   const isSoilFillingRef = useRef(false);
@@ -479,37 +443,8 @@ export default function App({ view = 'flower', flower = 'crocus', growthKey = GR
   const [openMission, setOpenMission] = useState(null);
   const [meditationOpen, setMeditationOpen] = useState(false);
   const [openVerify, setOpenVerify] = useState(null);
-  const [doneMissions, setDoneMissions] = useState(EMPTY_MISSIONS);
-  const historyHydratedRef = useRef(false);
+  const [doneMissions, setDoneMissions] = useState(restored.doneMissions);
   const [rewardedResource, setRewardedResource] = useState(null);
-  useEffect(() => {
-    if (missionHistoryLoading || historyHydratedRef.current) return;
-    const now = new Date();
-    const isToday = value => {
-      const date = new Date(value);
-      return date.getFullYear() === now.getFullYear()
-        && date.getMonth() === now.getMonth()
-        && date.getDate() === now.getDate();
-    };
-    const restored = Object.fromEntries(Object.entries(resourceMissions).map(([kind, config]) => {
-      const validIds = new Set(config.items.map(item => item.id));
-      return [kind, [...new Set(missionRecords
-        .filter(record => record.kind === kind && isToday(record.completedAt) && validIds.has(record.missionId))
-        .map(record => record.missionId))]];
-    }));
-    setDoneMissions(restored);
-    const levels = Object.fromEntries(Object.entries(resourceMissions).map(([kind, config]) => [
-      kind,
-      Math.min(100, (restored[kind].length / (VESSEL[stageRef.current] ?? config.items.length)) * 100),
-    ]));
-    setWaterExp(levels.water);
-    setSoilExp(levels.soil);
-    sunAmountRef.current = levels.sun;
-    setSunExp(levels.sun);
-    airAmountRef.current = levels.air;
-    setLifeExp(levels.air);
-    historyHydratedRef.current = true;
-  }, [missionHistoryLoading, missionRecords, resourceMissions]);
   useEffect(() => {
     if (!rewardedResource) return undefined;
     const timer = setTimeout(() => setRewardedResource(null), 850);
@@ -543,7 +478,7 @@ export default function App({ view = 'flower', flower = 'crocus', growthKey = GR
     const { items } = resourceMissions[kind];
     onMissionComplete?.(createMissionRecord({
       missionId: id, kind, title: items.find(item => item.id === id).label, photo,
-      method: photo ? 'photo' : (items.find(item => item.id === id)?.verify ?? 'manual'),
+      method: items.find(item => item.id === id)?.verify ?? 'manual',
     }));
     const share = 100 / vesselSize;
     const { pending, exp } = missionFill[kind];
@@ -632,36 +567,26 @@ export default function App({ view = 'flower', flower = 'crocus', growthKey = GR
   const stageRef = useRef(stage);
   stageRef.current = stage;
 
-  const [plantFrame, setPlantFrame] = useState(() => {
-    const saved = readGrowth(growthKey);
-    return saved ? frameAt(saved.stage, saved.startedAt) : (STAGE_FRAME[0] ?? 0);
-  });
+  const [plantFrame, setPlantFrame] = useState(() => frameAt(restored.stage, restored.growthStartedAt));
 
   // 단계를 바꾼다. 다음 그림까지 걸리는 시간은 GROWTH_HOURS가 정한다
   const goToStage = useCallback((nextStage) => {
     const prevStage = stageRef.current;
     setStage(nextStage);
+    setAdvanceAt(null);
+    const startedAt = Date.now();
+    setGrowthStartedAt(nextStage === 0 ? null : startedAt);
     if (nextStage !== prevStage + 1 || (GROWTH_HOURS[prevStage] ?? 0) <= 0) {
-      writeGrowth(null, growthKey);
       setPlantFrame(STAGE_FRAME[nextStage] ?? 0);
       return;
     }
-    writeGrowth({ stage: nextStage, startedAt: Date.now() }, growthKey);
     setPlantFrame(STAGE_FRAME[prevStage] ?? 0);
-  }, [growthKey]);
+  }, []);
 
   // 1분마다, 그리고 화면이 다시 보일 때 경과 시간으로 그림을 다시 계산한다
   useEffect(() => {
-    const saved = readGrowth(growthKey);
-    if (!saved || saved.stage !== stage) {
-      if (saved) writeGrowth(null, growthKey);
-      setPlantFrame(STAGE_FRAME[stage] ?? 0);
-      return undefined;
-    }
     const tick = () => {
-      const frame = frameAt(saved.stage, saved.startedAt);
-      setPlantFrame(frame);
-      if (frame >= (STAGE_FRAME[saved.stage] ?? 0)) writeGrowth(null, growthKey);
+      setPlantFrame(frameAt(stage, growthStartedAt));
     };
     tick();
     const timer = setInterval(tick, 60000);
@@ -671,7 +596,7 @@ export default function App({ view = 'flower', flower = 'crocus', growthKey = GR
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [stage, growthKey]);
+  }, [stage, growthStartedAt]);
 
   // 그림이 바뀔 때 깜빡이지 않도록 고른 꽃의 그림을 미리 받아 둔다
   useEffect(() => {
@@ -682,8 +607,8 @@ export default function App({ view = 'flower', flower = 'crocus', growthKey = GR
   // [성장] 한 단계에서 네 원소를 각각 한 번씩 끝까지 주면 다음 단계로 자란다
   // supplying: 가득 채워 주기 시작한 원소 (도중에 멈춰도 이어서 줄 수 있음)
   // given: 이번 단계에 그 원소를 몇 번 주었는지
-  const [supplying, setSupplying] = useState(EMPTY_FLAGS);
-  const [given, setGiven] = useState(EMPTY_COUNTS);
+  const [supplying, setSupplying] = useState(restored.supplying);
+  const [given, setGiven] = useState(restored.given);
   const flowerDef = FLOWERS[flower] ?? FLOWERS.crocus;
   // 요소 → 역할(main/second/third). 뱃지 순서와 공급 횟수가 여기서 나온다
   const roleOf = (kind) => (kind === 'soil'
@@ -726,13 +651,47 @@ export default function App({ view = 'flower', flower = 'crocus', growthKey = GR
 
   // 네 원소를 다 받으면 잠시 뒤 자동으로 성장 (마지막 단계에서는 그대로 머문다)
   useEffect(() => {
-    if (givenCount < RESOURCE_KINDS.length || isFullyGrown) return;
+    if (givenCount < RESOURCE_KINDS.length || isFullyGrown) {
+      if (advanceAt !== null) setAdvanceAt(null);
+      return;
+    }
+    if (advanceAt === null) { setAdvanceAt(Date.now() + 700); return; }
     const timer = setTimeout(() => {
       goToStage(stageRef.current + 1);
       setGiven(EMPTY_COUNTS);
-    }, 700);
+    }, Math.max(0, advanceAt - Date.now()));
     return () => clearTimeout(timer);
-  }, [givenCount, isFullyGrown, goToStage]);
+  }, [givenCount, isFullyGrown, goToStage, advanceAt]);
+
+  // Persist logical balances, including rewards still moving through the visual
+  // filling animation. A reload settles those rewards once instead of replaying
+  // all of today's history (which could refill already consumed vessels).
+  const latestGarden = useRef(null);
+  const captureGarden = () => {
+    const soilVolume = soilTerrainCols.current.reduce((sum, value) => sum + value, 0);
+    const fallingSoil = soilParticles.current.reduce((sum, p) => sum + p.size * 0.95 * 2.72 / 88, 0);
+    // Avoid Float32 soil rounding creating a fresh write on every restoration.
+    const clamp = value => Math.round(Math.max(0, Math.min(100, value)) * 10000) / 10000;
+    return { version: 1, stage, growthStartedAt, advanceAt, given, supplying, doneMissions,
+      resources: { water: clamp(waterExp + pendingWaterRef.current),
+        sun: clamp(sunAmountRef.current + pendingSunRef.current),
+        air: clamp(airAmountRef.current + pendingAirRef.current),
+        soil: clamp(soilVolume / 88 + fallingSoil + pendingSoilRef.current) } };
+  };
+  latestGarden.current = captureGarden;
+  // Synchronous durable cache after each committed simulation update; remote writes
+  // are coalesced by useGarden. Animation refs are sampled again before page exit.
+  useEffect(() => { onGardenChange?.(captureGarden()); });
+  useEffect(() => {
+    const checkpoint = () => onGardenChange?.(latestGarden.current());
+    const visible = () => { if (document.hidden) checkpoint(); };
+    window.addEventListener('pagehide', checkpoint);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      window.removeEventListener('pagehide', checkpoint);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [onGardenChange]);
 
   // 요소마다 지금 보여 줄 미션 3개.
   // 단계가 오를수록 높은 tier가 섞이고, 같은 결에서 두 개를 뽑지 않는다.
