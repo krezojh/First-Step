@@ -168,7 +168,7 @@ function Journal({ startedAt, days, stage, history }) {
 }
 
 function Profile({ days, stage, flowerName, onChangeFlower, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut }) {
-  const items = [['flower', 'leaf', '내 꽃 정보'], ['notifications', 'bell', '알림 설정'], ['accessibility', 'accessibility', '접근성 설정'], ['environment', 'settings', '환경 설정'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
+  const items = [['flower', 'leaf', '내 꽃 정보'], ['change-flower', 'flower', '꽃 바꾸기'], ['notifications', 'bell', '알림 설정'], ['accessibility', 'accessibility', '접근성 설정'], ['environment', 'settings', '환경 설정'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
   const title = items.find(([id]) => id === panel)?.[2];
   const openGarden = () => { setPanel(null); onGarden(); };
   return <><Brand onSettings={() => setPanel('environment')} /><div className="fs-page-body">
@@ -178,7 +178,13 @@ function Profile({ days, stage, flowerName, onChangeFlower, largeText, setLargeT
     <footer className="fs-profile-footer"><p className="fs-handwritten">쉬어가도, 꽃은 여기 있을게요. <Icon name="leaf" /></p><p className="fs-version">First Step · 0.1</p></footer>
   </div>
   {panel && <Dialog title={title} onClose={() => setPanel(null)}>
-    {panel === 'flower' && <><Art kind={`stage-${stage}`} className="fs-detail-art" /><p>지금 나의 <strong>{flowerName}</strong>은 <strong>{STAGES[stage]}</strong> 단계예요.</p><p>물, 햇빛, 공기와 함께 천천히 자라나요.</p><button type="button" className="fs-primary" onClick={openGarden}>내 꽃 만나러 가기</button><button type="button" className="fs-text-button" onClick={onChangeFlower}>다른 꽃 고르기</button><p className="fs-detail-note">꽃을 바꿔도 지금까지 자란 단계는 그대로예요.</p></>}
+    {panel === 'flower' && <><Art kind={`stage-${stage}`} className="fs-detail-art" /><p>지금 나의 <strong>{flowerName}</strong>은 <strong>{STAGES[stage]}</strong> 단계예요.</p><p>물, 햇빛, 공기와 함께 천천히 자라나요.</p><button type="button" className="fs-primary" onClick={openGarden}>내 꽃 만나러 가기</button><button type="button" className="fs-text-button" onClick={() => setPanel('change-flower')}>다른 꽃 고르기</button><p className="fs-detail-note">꽃을 바꿔도 지금까지 자란 단계는 그대로예요.</p></>}
+    {panel === 'change-flower' && <>
+      <p>함께 키울 꽃을 다시 골라 주세요.</p>
+      <p className="fs-detail-note">성장 단계와 모은 자원, 미션 기록은 그대로 유지돼요. 꽃마다 가장 많이 필요한 것이 달라요.</p>
+      <FlowerOptions currentFlower={FLOWER_CHOICES.find(item => item.name === flowerName)?.id} onPick={onChangeFlower} />
+      <button type="button" className="fs-text-button" onClick={() => setPanel(null)}>취소</button>
+    </>}
     {panel === 'notifications' && <><p>알림 기능을 준비하고 있어요.</p><p className="fs-detail-note">지금은 앱에서 알림을 보내지 않아요. 내가 편한 시간에 찾아와 주세요.</p></>}
     {panel === 'accessibility' && <><label className="fs-setting-toggle"><span>큰 글씨로 보기</span><input type="checkbox" checked={largeText} onChange={e => setLargeText(e.target.checked)} /></label><p className="fs-detail-note">미션, 기록, 나 화면의 글씨 크기를 키워요.</p></>}
     {panel === 'environment' && <>
@@ -193,21 +199,27 @@ function Profile({ days, stage, flowerName, onChangeFlower, largeText, setLargeT
   </Dialog>}</>;
 }
 
+function FlowerOptions({ currentFlower, onPick }) {
+  return <div className="fs-flower-list">
+    {FLOWER_CHOICES.map(item => (
+      <button type="button" key={item.id} className="fs-flower-card"
+        aria-label={`${item.name} 고르기`} aria-pressed={currentFlower ? currentFlower === item.id : undefined}
+        onClick={() => onPick(item.id)}>
+        {FLOWER_ART[item.id]}
+        <strong>{item.name}</strong>
+        {currentFlower === item.id && <span className="fs-flower-current">현재 꽃</span>}
+      </button>
+    ))}
+  </div>;
+}
+
 function FlowerPicker({ onPick }) {
   return <div className="fs-shell"><main className="fs-page fs-page-picker" aria-label="꽃 고르기">
     <Brand />
     <div className="fs-page-body">
       <h1>어떤 꽃을<br />키워볼까요?</h1>
       <p className="fs-subtitle">꽃마다 가장 많이 필요한 것이 달라요.</p>
-      <div className="fs-flower-list">
-        {FLOWER_CHOICES.map(item => (
-          <button type="button" key={item.id} className="fs-flower-card"
-            aria-label={`${item.name} 고르기`} onClick={() => onPick(item.id)}>
-            {FLOWER_ART[item.id]}
-            <strong>{item.name}</strong>
-          </button>
-        ))}
-      </div>
+      <FlowerOptions onPick={onPick} />
     </div>
   </main></div>;
 }
@@ -253,7 +265,7 @@ export default function TabApp({ userId, unavailableEnvironment = [], onSignOut 
       {tab !== 'flower' && (tab !== 'missions' || SHOW_LEGACY_MISSION_LIST) && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'missions' && <Missions history={history} onStartMission={startMission} unavailableEnvironment={unavailableEnvironment} />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}
-        {tab === 'me' && <Profile days={days} stage={stage} flowerName={FLOWER_CHOICES.find(item => item.id === flower)?.name ?? '나의 꽃'} onChangeFlower={() => { setProfilePanel(null); setFlower(null); }} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} onSignOut={onSignOut} />}
+        {tab === 'me' && <Profile days={days} stage={stage} flowerName={FLOWER_CHOICES.find(item => item.id === flower)?.name ?? '나의 꽃'} onChangeFlower={nextFlower => { setFlower(nextFlower); navigate('flower'); }} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} onSignOut={onSignOut} />}
       </main>}
     </div>
     <nav className="fs-bottom-nav" aria-label="하단 메뉴">{TABS.map(([id, label]) => <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon name={id} /><span>{label}</span></button>)}</nav>
