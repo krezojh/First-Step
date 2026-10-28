@@ -220,6 +220,7 @@ function FlowerPicker({ onPick }) {
       <h1>어떤 꽃을<br />키워볼까요?</h1>
       <p className="fs-subtitle">꽃마다 가장 많이 필요한 것이 달라요.</p>
       <FlowerOptions onPick={onPick} />
+      <p className="fs-picker-note">꽃은 나중에 ‘나 → 꽃 바꾸기’에서 다시 고를 수 있어요.</p>
     </div>
   </main></div>;
 }

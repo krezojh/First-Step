@@ -40,6 +40,7 @@
 .fs-ai-notice p { margin-top: 2px; color: #66716a; font-size: 12px; line-height: 1.45; word-break: keep-all; }
 .fs-mission-list { display: grid; gap: 12px; }
 /* 꽃 고르기 */
+.fs-picker-note { margin-top: 20px; color: var(--fs-muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
 .fs-flower-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
 .fs-flower-card { display: grid; justify-items: center; gap: 10px; padding: 16px 8px 14px; border: 1.5px solid #e4e2d8; border-radius: 20px; background: #fffdf8; }
 .fs-flower-card:hover { border-color: #bcd0b4; background: #fbfdf6; }
