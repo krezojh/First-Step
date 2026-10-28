@@ -6,6 +6,7 @@ import { MissionVerify } from './VerifyMissions.jsx';
 import ResourceIcon from './ResourceIcon.jsx';
 import { createMissionRecord } from '../shared/missionHistory.js';
 import { RESOURCE_THEMES } from '../shared/resourceThemes.js';
+import gardenBackground from '../public/gardenc.png';
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
@@ -2061,7 +2062,7 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
         style={{
           position: 'absolute',
           inset: 0,
-          backgroundImage: `url(${BASE_URL}gardenc.png)`,
+          backgroundImage: `url(${gardenBackground})`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',
