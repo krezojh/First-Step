@@ -5,6 +5,9 @@ import useMissionHistory from './useMissionHistory.js';
 import MissionHistory from './MissionHistory.jsx';
 import ResourceIcon from './ResourceIcon.jsx';
 import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
+import FirstFlowerAcquisition from './FirstFlowerAcquisition.jsx';
+import useUserFlower from './useUserFlower.js';
+import { growthStorageKey } from '../shared/userFlower.js';
 
 const TABS = [ ['flower', '꽃'], ['missions', '미션'], ['journal', '기록'], ['me', '나'] ];
 // 예전 사진 미션 목록. 이제 미션 탭에서 요소 뱃지를 눌러 고르므로 꺼 두었다.
@@ -167,7 +170,7 @@ function Journal({ startedAt, days, stage, history }) {
   </div></>;
 }
 
-function Profile({ days, stage, flowerName, onChangeFlower, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut }) {
+function Profile({ days, stage, flowerName, flowerError, flowerChanging, onChangeFlower, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut }) {
   const items = [['flower', 'leaf', '내 꽃 정보'], ['change-flower', 'flower', '꽃 바꾸기'], ['notifications', 'bell', '알림 설정'], ['accessibility', 'accessibility', '접근성 설정'], ['environment', 'settings', '환경 설정'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
   const title = items.find(([id]) => id === panel)?.[2];
   const openGarden = () => { setPanel(null); onGarden(); };
@@ -182,7 +185,9 @@ function Profile({ days, stage, flowerName, onChangeFlower, largeText, setLargeT
     {panel === 'change-flower' && <>
       <p>함께 키울 꽃을 다시 골라 주세요.</p>
       <p className="fs-detail-note">성장 단계와 모은 자원, 미션 기록은 그대로 유지돼요. 꽃마다 가장 많이 필요한 것이 달라요.</p>
-      <FlowerOptions currentFlower={FLOWER_CHOICES.find(item => item.name === flowerName)?.id} onPick={onChangeFlower} />
+      <FlowerOptions currentFlower={FLOWER_CHOICES.find(item => item.name === flowerName)?.id} disabled={flowerChanging} onPick={onChangeFlower} />
+      {flowerChanging && <p role="status">꽃을 저장하고 있어요…</p>}
+      {flowerError && <p role="alert">{flowerError}</p>}
       <button type="button" className="fs-text-button" onClick={() => setPanel(null)}>취소</button>
     </>}
     {panel === 'notifications' && <><p>알림 기능을 준비하고 있어요.</p><p className="fs-detail-note">지금은 앱에서 알림을 보내지 않아요. 내가 편한 시간에 찾아와 주세요.</p></>}
@@ -199,10 +204,10 @@ function Profile({ days, stage, flowerName, onChangeFlower, largeText, setLargeT
   </Dialog>}</>;
 }
 
-function FlowerOptions({ currentFlower, onPick }) {
+function FlowerOptions({ currentFlower, onPick, disabled = false }) {
   return <div className="fs-flower-list">
     {FLOWER_CHOICES.map(item => (
-      <button type="button" key={item.id} className="fs-flower-card"
+      <button type="button" key={item.id} className="fs-flower-card" disabled={disabled}
         aria-label={`${item.name} 고르기`} aria-pressed={currentFlower ? currentFlower === item.id : undefined}
         onClick={() => onPick(item.id)}>
         {FLOWER_ART[item.id]}
@@ -213,19 +218,12 @@ function FlowerOptions({ currentFlower, onPick }) {
   </div>;
 }
 
-function FlowerPicker({ onPick }) {
-  return <div className="fs-shell"><main className="fs-page fs-page-picker" aria-label="꽃 고르기">
-    <Brand />
-    <div className="fs-page-body">
-      <h1>어떤 꽃을<br />키워볼까요?</h1>
-      <p className="fs-subtitle">꽃마다 가장 많이 필요한 것이 달라요.</p>
-      <FlowerOptions onPick={onPick} />
-      <p className="fs-picker-note">꽃은 나중에 ‘나 → 꽃 바꾸기’에서 다시 고를 수 있어요.</p>
-    </div>
-  </main></div>;
+export default function TabApp(props) {
+  // Switching accounts must also discard in-memory photo, flower, and garden state.
+  return <UserTabApp key={props.userId || 'anonymous'} {...props} />;
 }
 
-export default function TabApp({ userId, unavailableEnvironment = [], onSignOut }) {
+function UserTabApp({ userId, unavailableEnvironment = [], onSignOut }) {
   const [tab, setTab] = useState('flower');
   const history = useMissionHistory(userId);
   const [missionRequest, setMissionRequest] = useState(null);
@@ -248,8 +246,9 @@ export default function TabApp({ userId, unavailableEnvironment = [], onSignOut 
     return () => clearInterval(interval);
   }, [useRealTime]);
   const [gardenStage, setGardenStage] = useState(0);
-  const [flower, setFlower] = useSaved('first-step:flower', null, value => value === null || typeof value === 'string');
-  const [startedAt] = useSaved('first-step:started-at', new Date().toISOString(), value => typeof value === 'string' && Number.isFinite(Date.parse(value)));
+  const userFlower = useUserFlower(userId);
+  const flower = userFlower.record?.flower_id;
+  const startedAt = userFlower.record?.acquired_at || new Date().toISOString();
   const [largeText, setLargeText] = useSaved('first-step:large-text', false, value => typeof value === 'boolean');
   const pageRef = useRef(null);
   const [today, setToday] = useState(() => new Date());
@@ -259,14 +258,19 @@ export default function TabApp({ userId, unavailableEnvironment = [], onSignOut 
   const calendarDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   const days = Math.max(1, Math.floor((calendarDay(today) - calendarDay(firstDay)) / 86400000) + 1);
   const stage = gardenStage;
-  if (!flower) return <FlowerPicker onPick={setFlower} />;
+  if (!flower && (userFlower.loading || userFlower.error)) return <div className="fs-shell"><main className="fs-page"><Brand /><div className="fs-page-body">
+    <p role="status">{userFlower.loading ? '나의 씨앗을 불러오고 있어요…' : userFlower.error}</p>
+    {!userFlower.loading && <><button type="button" className="fs-primary" onClick={userFlower.retry}>다시 불러오기</button><button type="button" className="fs-text-button" onClick={onSignOut}>로그아웃</button></>}
+  </div></main></div>;
+  if (!flower) return <FirstFlowerAcquisition onAcquire={userFlower.acquire} />;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
+    {userFlower.error && <p className="fs-flower-sync" role="status">{userFlower.error}<button type="button" onClick={userFlower.retry}>다시 연결</button></p>}
     <div className="fs-content" ref={pageRef}>
-      <Activity mode={tab === 'flower' || tab === 'missions' ? 'visible' : 'hidden'}><div className="fs-garden" data-view={tab}><App view={tab === 'missions' ? 'missions' : 'flower'} flower={flower} missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} missionRecords={history.records} missionHistoryLoading={history.loading} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
+      <Activity mode={tab === 'flower' || tab === 'missions' ? 'visible' : 'hidden'}><div className="fs-garden" data-view={tab}><App view={tab === 'missions' ? 'missions' : 'flower'} flower={flower} growthKey={growthStorageKey(userId)} missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} missionRecords={history.records} missionHistoryLoading={history.loading} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
       {tab !== 'flower' && (tab !== 'missions' || SHOW_LEGACY_MISSION_LIST) && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'missions' && <Missions history={history} onStartMission={startMission} unavailableEnvironment={unavailableEnvironment} />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}
-        {tab === 'me' && <Profile days={days} stage={stage} flowerName={FLOWER_CHOICES.find(item => item.id === flower)?.name ?? '나의 꽃'} onChangeFlower={nextFlower => { setFlower(nextFlower); navigate('flower'); }} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} onSignOut={onSignOut} />}
+        {tab === 'me' && <Profile days={days} stage={stage} flowerName={FLOWER_CHOICES.find(item => item.id === flower)?.name ?? '나의 꽃'} flowerError={userFlower.error} flowerChanging={userFlower.changing} onChangeFlower={async nextFlower => { if (await userFlower.change(nextFlower)) navigate('flower'); }} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} onSignOut={onSignOut} />}
       </main>}
     </div>
     <nav className="fs-bottom-nav" aria-label="하단 메뉴">{TABS.map(([id, label]) => <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon name={id} /><span>{label}</span></button>)}</nav>

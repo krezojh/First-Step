@@ -379,19 +379,19 @@ const GROWTH_HOURS = [0, 3, 3, 3, 12];
 // 성장은 실제 시계로 진행된다. 앱을 닫아도 자라고, 다시 열면 자란 만큼 보인다
 const GROWTH_KEY = 'first-step:growth';
 
-const readGrowth = () => {
+const readGrowth = (key = GROWTH_KEY) => {
   try {
-    const raw = localStorage.getItem(GROWTH_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const value = JSON.parse(raw);
     return typeof value?.stage === 'number' && typeof value?.startedAt === 'number' ? value : null;
   } catch { return null; }
 };
 
-const writeGrowth = (value) => {
+const writeGrowth = (value, key = GROWTH_KEY) => {
   try {
-    if (value) localStorage.setItem(GROWTH_KEY, JSON.stringify(value));
-    else localStorage.removeItem(GROWTH_KEY);
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
   } catch { /* 저장이 막힌 환경에서는 성장이 바로 끝난 것처럼 보인다 */ }
 };
 
@@ -418,7 +418,7 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App({ view = 'flower', flower = 'crocus', children, onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRecords = [], missionHistoryLoading = false, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
+export default function App({ view = 'flower', flower = 'crocus', growthKey = GROWTH_KEY, children, onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRecords = [], missionHistoryLoading = false, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
   const resourceMissions = useMemo(() => {
     const blocked = new Set(unavailableEnvironment);
     return Object.fromEntries(Object.entries(RESOURCE_MISSIONS).map(([kind, config]) => [kind, {
@@ -633,7 +633,7 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
   stageRef.current = stage;
 
   const [plantFrame, setPlantFrame] = useState(() => {
-    const saved = readGrowth();
+    const saved = readGrowth(growthKey);
     return saved ? frameAt(saved.stage, saved.startedAt) : (STAGE_FRAME[0] ?? 0);
   });
 
@@ -642,26 +642,26 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
     const prevStage = stageRef.current;
     setStage(nextStage);
     if (nextStage !== prevStage + 1 || (GROWTH_HOURS[prevStage] ?? 0) <= 0) {
-      writeGrowth(null);
+      writeGrowth(null, growthKey);
       setPlantFrame(STAGE_FRAME[nextStage] ?? 0);
       return;
     }
-    writeGrowth({ stage: nextStage, startedAt: Date.now() });
+    writeGrowth({ stage: nextStage, startedAt: Date.now() }, growthKey);
     setPlantFrame(STAGE_FRAME[prevStage] ?? 0);
-  }, []);
+  }, [growthKey]);
 
   // 1분마다, 그리고 화면이 다시 보일 때 경과 시간으로 그림을 다시 계산한다
   useEffect(() => {
-    const saved = readGrowth();
+    const saved = readGrowth(growthKey);
     if (!saved || saved.stage !== stage) {
-      if (saved) writeGrowth(null);
+      if (saved) writeGrowth(null, growthKey);
       setPlantFrame(STAGE_FRAME[stage] ?? 0);
       return undefined;
     }
     const tick = () => {
       const frame = frameAt(saved.stage, saved.startedAt);
       setPlantFrame(frame);
-      if (frame >= (STAGE_FRAME[saved.stage] ?? 0)) writeGrowth(null);
+      if (frame >= (STAGE_FRAME[saved.stage] ?? 0)) writeGrowth(null, growthKey);
     };
     tick();
     const timer = setInterval(tick, 60000);
@@ -671,7 +671,7 @@ export default function App({ view = 'flower', flower = 'crocus', children, onSt
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [stage]);
+  }, [stage, growthKey]);
 
   // 그림이 바뀔 때 깜빡이지 않도록 고른 꽃의 그림을 미리 받아 둔다
   useEffect(() => {
