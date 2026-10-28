@@ -4,6 +4,7 @@ import '@fontsource/nunito/latin-700.css'
 import './index.css'
 import './loading.css'
 import TabApp from './TabApp.jsx'
+import { prepareLegacyFlowerMigration } from '../shared/userFlower.js'
 import { AccountScreen, EnvironmentScreen, TermsScreen, VerificationScreen } from './Onboarding.jsx'
 import introSprout from './assets/intro-sprout-v2.webp'
 import {
@@ -90,7 +91,10 @@ function LoadingScreen() {
 
 function RootApp() {
   const [screen, setScreen] = useState('intro')
-  const [onboarding, setOnboarding] = useState(() => readOnboardingState(window.localStorage))
+  const [onboarding, setOnboarding] = useState(() => {
+    prepareLegacyFlowerMigration(window.localStorage)
+    return readOnboardingState(window.localStorage)
+  })
 
   useEffect(() => {
     writeOnboardingState(window.localStorage, onboarding)

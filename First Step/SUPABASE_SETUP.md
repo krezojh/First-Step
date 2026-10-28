@@ -17,8 +17,11 @@ In the Supabase SQL Editor, run every file in numeric order:
 
 1. `supabase/migrations/202610130001_onboarding.sql`
 2. `supabase/migrations/202610130002_mission_completions.sql`
+3. `supabase/migrations/202610280001_first_flower.sql`
 
 This creates the user-owned `profiles`, `user_consents`, and `mission_completions` tables and enables Row Level Security.
+
+The third migration adds `user_flowers` and the idempotent `claim_first_flower` function. Apply it before using the new color discovery flow. Only seed metadata (species, detected color, initial seed stage, acquisition time) is sent to Supabase; discovery photos stay in device memory and are released on exit. Existing flower choices are migrated only for their known local account owner. The existing later growth simulation remains local; this migration does not add cross-device growth synchronization.
 
 Mission completion metadata is synchronized to the account. Verification photos remain only in the current browser until the privacy and AI-processing policy is finalized.
 
