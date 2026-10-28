@@ -18,10 +18,13 @@ In the Supabase SQL Editor, run every file in numeric order:
 1. `supabase/migrations/202610130001_onboarding.sql`
 2. `supabase/migrations/202610130002_mission_completions.sql`
 3. `supabase/migrations/202610280001_first_flower.sql`
+4. `supabase/migrations/202610280002_garden_and_mission_methods.sql`
 
 This creates the user-owned `profiles`, `user_consents`, and `mission_completions` tables and enables Row Level Security.
 
-The third migration adds `user_flowers` and the idempotent `claim_first_flower` function. Apply it before using the new color discovery flow. Only seed metadata (species, detected color, initial seed stage, acquisition time) is sent to Supabase; discovery photos stay in device memory and are released on exit. Existing flower choices are migrated only for their known local account owner. The existing later growth simulation remains local; this migration does not add cross-device growth synchronization.
+The third migration adds `user_flowers` and the idempotent `claim_first_flower` function. Apply it before using the new color discovery flow. Only seed metadata (species, detected color, initial seed stage, acquisition time) is sent to Supabase; discovery photos stay in device memory and are released on exit. Existing flower choices are migrated only for their known local account owner.
+
+The fourth migration adds account-owned `user_gardens` and the version-checked, idempotent `save_user_garden` RPC, and expands the mission verification method constraint. Apply it **before deploying the updated app**. If migrations 1–3 have already been applied, run only migration 4 in the Supabase SQL Editor (or apply pending migrations with your normal Supabase migration workflow). Do not re-run the earlier migrations: their policies/functions are already present. No service-role key or extra client environment variable is required. See [PERSISTENCE.md](./PERSISTENCE.md) for restoration, conflict handling, and verification details.
 
 Mission completion metadata is synchronized to the account. Verification photos remain only in the current browser until the privacy and AI-processing policy is finalized.
 
