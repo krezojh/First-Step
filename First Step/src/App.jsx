@@ -7,12 +7,13 @@ import ResourceIcon from './ResourceIcon.jsx';
 import { createMissionRecord } from '../shared/missionHistory.js';
 import { RESOURCE_THEMES } from '../shared/resourceThemes.js';
 import { emptyGarden, frameAt, GROWTH_HOURS, STAGE_FRAME } from '../shared/gardenState.js';
-import gardenBackground from '../public/gardenc.png';
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
   (typeof process !== 'undefined' && process.env && process.env.PUBLIC_URL) ||
   '/';
+
+const gardenBackground = `${BASE_URL}gardenc.png`;
 
 const getRandom = (min, max) => Math.random() * (max - min) + min;
 
