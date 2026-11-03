@@ -3,8 +3,8 @@ import { createMissionRecordId } from './missionHistory.js';
 import { growthStorageKey } from './userFlower.js';
 
 export const GARDEN_KINDS = ['water', 'sun', 'air', 'soil'];
-// Existing representative images and elapsed-time schedules: first sprout is
-// immediate; later stages take three hours, with twelve hours for full bloom.
+// 대표 그림과 경과 시간표. 첫 싹은 즉시 트고, 그 뒤로는 그림 한 장에
+// 한두 시간이 걸려 성장이 들를 때마다 달라져 있는 것이 된다.
 import { STAGE_FRAME, GROWTH_HOURS } from './gardenRules.js';
 export { STAGE_FRAME, GROWTH_HOURS } from './gardenRules.js';
 const mapKinds = fn => Object.fromEntries(GARDEN_KINDS.map(kind => [kind, fn(kind)]));

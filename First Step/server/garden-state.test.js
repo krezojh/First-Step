@@ -168,14 +168,24 @@ test('input while a remote read is in flight is preserved and checked by CAS', a
 });
 
 test('growth frames resume on real elapsed time, including completed timers and clock rollback', () => {
+  // GROWTH_HOURS [0, 3, 6, 6, 4]
   const start = 1793100000000;
+  const hours = n => start + n * 3600000;
   assert.equal(frameAt(0, null, start), 0);
+  // 첫 싹은 기다리지 않는다
   assert.equal(frameAt(1, start, start), 2);
+  // 새싹에서 줄기까지 세 장, 장당 한 시간
   assert.equal(frameAt(2, start, start), 2);
-  assert.equal(frameAt(2, start, start + 3600000), 3);
-  assert.equal(frameAt(2, start, start + 3 * 3600000), 5);
-  assert.equal(frameAt(5, start, start + 6 * 3600000), 12);
-  assert.equal(frameAt(5, start, start + 30 * 3600000), 13);
+  assert.equal(frameAt(2, start, hours(1)), 3);
+  assert.equal(frameAt(2, start, hours(3)), 5);
+  // 줄기에서 봉오리까지 세 장, 장당 두 시간
+  assert.equal(frameAt(3, start, start), 5);
+  assert.equal(frameAt(3, start, hours(2)), 6);
+  assert.equal(frameAt(3, start, hours(6)), 8);
+  // 만개까지 두 장, 장당 두 시간. 시간이 지나도 마지막 장을 넘지 않는다
+  assert.equal(frameAt(5, start, hours(2)), 12);
+  assert.equal(frameAt(5, start, hours(30)), 13);
+  // 기기 시계가 거꾸로 가도 이전 단계의 마지막 장 아래로는 내려가지 않는다
   assert.equal(frameAt(3, start, start - 3600000), 5);
 });
 

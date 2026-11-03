@@ -39,8 +39,10 @@ export const TIER_WEIGHT = [
 export const STAGES = ['씨앗', '새싹', '줄기', '봉오리', '반개', '만개'];
 export const STAGE_NAMES = ['🫘 씨앗 단계', '🌱 새싹 단계', '🌿 줄기 단계', '🌷 봉오리 단계', '🌸 반개 단계', '🌺 만개'];
 export const STAGE_FRAME = [0, 2, 5, 8, 11, 13];
-// 그림 한 장이 두 시간. 자라는 걸 지켜보는 게 아니라 들를 때마다 달라져 있도록 한다
-export const GROWTH_HOURS = [4, 6, 6, 6, 4];
+// 첫 싹만 즉시 튼다. 처음 공급한 사람에게는 작동한다는 증거가 바로 필요하다.
+// 그 뒤로는 새싹→줄기가 장당 한 시간, 나머지는 장당 두 시간. 다 합쳐 19시간이라
+// 성장은 지켜보는 것이 아니라 들를 때마다 달라져 있는 것이 된다
+export const GROWTH_HOURS = [0, 3, 6, 6, 4];
 export const LAST_STAGE = STAGE_NAMES.length - 1;
 
 
