@@ -7,6 +7,7 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { chromium } from 'playwright';
 import { emptyGarden } from '../shared/gardenState.js';
+import { checkResponsiveLayout } from './check-responsive-layout.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const remote = new Map();
@@ -22,8 +23,9 @@ let activeUser = 'alice';
 let offline = false;
 const errors = [];
 const harness = server => server.middlewares.use('/__persistence_test', async (_request, response) => {
-  const html = await server.transformIndexHtml('/__persistence_test', `<html><div id="root"></div>
+  const html = await server.transformIndexHtml('/__persistence_test', `<html><head><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"></head><div id="root"></div>
     <script type="module">
+      import '/src/index.css';
       import React from 'react'; import { createRoot } from 'react-dom/client';
       import TabApp from '/src/TabApp.jsx';
       const root = createRoot(document.getElementById('root'));
@@ -181,6 +183,8 @@ try {
   await waitFor(async () => (await page.locator('.stage-label').innerText()).includes('줄기'));
   assert.deepEqual((await snapshot()).given, emptyGarden().given);
   console.log('PASS: an expired persisted stage-transition deadline advances exactly once');
+  await checkResponsiveLayout({ browser, mock, remote, url, setActiveUser: id => { activeUser = id; } });
+  activeUser = 'alice';
   assert.deepEqual(errors, []);
   console.log('PASS: no browser runtime errors');
   await context.close();
