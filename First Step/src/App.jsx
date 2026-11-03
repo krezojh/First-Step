@@ -1,19 +1,26 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import './App.css';
+import useResourceCanvases from './features/garden/useResourceCanvases.js';
+import MissionSaveContext from './components/MissionSaveContext.js';
 import MeditationMission from './MeditationMission.jsx';
 import { MissionVerify } from './VerifyMissions.jsx';
 import ResourceIcon from './ResourceIcon.jsx';
+import { drainResource, gardenReducer } from '../shared/gardenReducer.js';
 import { createMissionRecord } from '../shared/missionHistory.js';
 import { RESOURCE_THEMES } from '../shared/resourceThemes.js';
-import { emptyGarden, frameAt, GROWTH_HOURS, STAGE_FRAME } from '../shared/gardenState.js';
+import { emptyGarden, frameAt } from '../shared/gardenState.js';
+import { RESOURCE_MISSIONS } from '../shared/missions.js';
+import { RESOURCE_KINDS, EMPTY_COUNTS, VESSEL, SUPPLY_SHAPE, FLOWERS, ROLES, TIER_WEIGHT, STAGE_NAMES, LAST_STAGE, calculateWeight, GROWTH_HOURS, STAGE_FRAME } from '../shared/gardenRules.js';
+import { assetUrl } from '../shared/imageAssets.js';
+import { PLANT_GROUND, PLANT_ART } from './features/garden/plantArt.js';
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
   (typeof process !== 'undefined' && process.env && process.env.PUBLIC_URL) ||
   '/';
 
-const gardenBackground = `${BASE_URL}gardenc.png`;
+const gardenBackground = assetUrl('gardenc', BASE_URL);
 
 const getRandom = (min, max) => Math.random() * (max - min) + min;
 
@@ -22,21 +29,6 @@ const CRAYON_PAPER = '#fbf6ea';
 const CRAYON_IDLE = '#a39c8c';
 
 // 크레파스 빗금: 칠한 면 위에 비스듬한 결을 얹어 손으로 칠한 느낌을 낸다
-const hatchCrayon = (ctx, shape, color, gap = 5, lineWidth = 1.3) => {
-  ctx.save();
-  ctx.clip(shape);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = lineWidth;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (let k = -104; k < 104; k += gap) {
-    ctx.moveTo(k, 104);
-    ctx.lineTo(k + 104, 0);
-  }
-  ctx.stroke();
-  ctx.restore();
-};
-
 // 크레파스 필터: 종이 결 사이로 흰 틈이 비치고, 윤곽이 손으로 그은 듯 살짝 흔들린다
 const CrayonFilterDefs = () => (
   <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
@@ -176,211 +168,17 @@ const TRICKLE_DROPS = [
 // guide  인증 창에 뜨는 설명. 요구가 아니라 안내로 쓴다
 // needs  그 환경이 없으면 목록에서 빠진다 (온보딩의 unavailableEnvironment)
 // column: 뱃지 그리드에서의 칸 위치
-const RESOURCE_MISSIONS = {
-  water: {
-    name: '물', column: 0, ...RESOURCE_THEMES.water,
-    items: [
-      { id: 'brush', label: '양치하기', tier: 1, strand: '씻기', verify: 'photo',
-        guide: '칫솔모에 치약이나 거품이 보이게 찍어 주세요. 얼굴이나 입 안은 담지 않아도 돼요.' },
-      { id: 'drink', label: '물 마시기', tier: 1, strand: '마시기', verify: 'photo',
-        guide: '물이 담긴 컵이나 텀블러를 찍어 주세요. 조금만 남아 있어도 괜찮아요.' },
-      { id: 'handwash', label: '손 씻기', tier: 1, strand: '씻기', verify: 'photo',
-        guide: '비누든 젖은 손이든 세면대든, 씻은 흔적이 보이는 걸 한 장 담아 주세요.' },
-      { id: 'rain', label: '비 오는 날', tier: 1, strand: '관찰', verify: 'capture',
-        guide: '날씨 앱이나 뉴스에서 오늘 비 소식이 보이는 화면을 캡처해 올려 주세요.' },
-      { id: 'droplet', label: '물방울 찾기', tier: 1, strand: '관찰', verify: 'photo',
-        guide: '집 안 어디든 물방울이 맺힌 곳을 찾아 찍어 주세요. 컵 표면, 세면대, 창문 어디든 좋아요.' },
-      { id: 'face', label: '세수하기', tier: 2, strand: '씻기', verify: 'bracket',
-        guide: '시작을 누르고 세수한 뒤 돌아와 주세요. 찬물이든 따뜻한 물이든 괜찮아요.' },
-      { id: 'laundry', label: '빨래하기', tier: 2, strand: '생활', verify: 'photo',
-        guide: '돌리는 중인 세탁기나 손빨래한 모습을 한 장 담아 주세요. 한 가지만 빨아도 돼요.' },
-      { id: 'wipe', label: '물티슈로 방 닦기', tier: 2, strand: '생활', verify: 'photo',
-        guide: '닦은 자리나 쓴 물티슈를 찍어 주세요. 한 군데만 닦아도 충분해요.' },
-      { id: 'dishes', label: '설거지하기', tier: 2, strand: '생활', verify: 'photo',
-        guide: '씻어 둔 그릇이나 비워진 싱크대를 찍어 주세요. 하나만 씻어도 괜찮아요.' },
-      { id: 'shower', label: '샤워하기', tier: 3, strand: '씻기', verify: 'bracket',
-        guide: '시작을 누르고 폰은 두고 가세요. 끝나고 돌아와 눌러 주면 돼요.' },
-      { id: 'hair', label: '머리 감기', tier: 3, strand: '씻기', verify: 'bracket',
-        guide: '시작을 누르고 감은 뒤 돌아와 주세요. 말리지 않아도 괜찮아요.' },
-    ],
-  },
-  sun: {
-    name: '햇빛', column: 1, ...RESOURCE_THEMES.sun,
-    items: [
-      { id: 'curtain', label: '커튼 열기', tier: 1, strand: '아침', verify: 'photo', needs: 'window',
-        guide: '커튼을 조금 열고 창문과 함께 찍어 주세요. 작은 틈이어도, 밤이어도 괜찮아요.' },
-      { id: 'temperature', label: '기온 확인', tier: 1, strand: '아침', verify: 'capture',
-        guide: '날씨 앱이나 뉴스에서 오늘 기온이 보이는 화면을 캡처해 올려 주세요.' },
-      { id: 'lamp', label: '조명 켜기', tier: 1, strand: '조명', verify: 'photo',
-        guide: '불을 켠 전등이나 스탠드를 찍어 주세요. 빛이 나오는 게 보이면 좋아요.' },
-      { id: 'favorite', label: '마음에 드는 것', tier: 1, strand: '찾기', verify: 'photo',
-        guide: '지금 눈에 들어오는 것 중 마음에 드는 걸 한 장 찍어 주세요. 무엇이든 괜찮아요.' },
-      { id: 'windowview', label: '창밖 보기', tier: 2, strand: '창밖', verify: 'bracket', needs: 'window',
-        guide: '시작을 누르고 창밖을 보다가 돌아와 주세요. 얼마나 보든 상관없어요.' },
-      { id: 'game', label: '게임하기', tier: 2, strand: '즐기기', verify: 'photo',
-        guide: '하고 있는 게임 화면을 한 장 담아 주세요. 쉬는 것도 돌봄이에요.' },
-      { id: 'video', label: '영화·드라마·영상 보기', tier: 2, strand: '즐기기', verify: 'photoOrCapture',
-        guide: '보고 있는 화면을 찍거나 캡처해 주세요. 끝까지 보지 않아도 돼요.' },
-      { id: 'clothes', label: '옷 꺼내기', tier: 2, strand: '준비', verify: 'photo',
-        guide: '입을 옷을 꺼내 두고 찍어 주세요. 갈아입지 않아도 괜찮아요.' },
-      { id: 'diary', label: '오늘 기록', tier: 2, strand: '기록', verify: 'note',
-        guide: '오늘 있었던 일이나 떠오르는 걸 한 줄만 적어도 돼요.' },
-      { id: 'walk', label: '산책하기', tier: 3, strand: '외출', verify: 'photo',
-        guide: '걷는 동안 눈에 들어온 걸 한 장 남겨 주세요. 멀리 가지 않아도 돼요.' },
-    ],
-  },
-  air: {
-    name: '공기', column: 2, ...RESOURCE_THEMES.air,
-    items: [
-      { id: 'openwindow', label: '창문 열기', tier: 1, strand: '환기', verify: 'photo', needs: 'window',
-        guide: '열어 둔 창문을 한 장 찍어 주세요. 조금만 열어도 괜찮아요.' },
-      { id: 'breathe', label: '심호흡 3번', tier: 1, strand: '숨', verify: 'timer', seconds: 30,
-        guide: '천천히 세 번만 깊게 쉬어 보세요. 시간은 앱이 셀게요.' },
-      { id: 'song', label: '노래 듣기', tier: 1, strand: '소리', verify: 'capture',
-        guide: '음악 앱에서 노래를 재생하고, 재생 중인 화면을 캡처해 올려 주세요.' },
-      { id: 'ceiling', label: '천장 보기', tier: 1, strand: '쉼', verify: 'photo',
-        guide: '누운 자리에서 보이는 천장이나 벽을 그대로 찍어 주세요.' },
-      { id: 'meditate', label: '1분 명상', tier: 2, strand: '숨', verify: 'timer', seconds: 60,
-        guide: '눈을 감고 1분만 가만히 있어 보세요.' },
-      { id: 'reading', label: '웹툰·만화·책 보기', tier: 2, strand: '즐기기', verify: 'photoOrCapture',
-        guide: '보고 있는 쪽이나 화면을 한 장 담아 주세요. 한 편만 봐도 돼요.' },
-      { id: 'sound', label: '소리 기록', tier: 2, strand: '소리', verify: 'record',
-        guide: '지금 들리는 소리를 담아 보세요. 빗소리든 바깥 소리든 조용함이든 괜찮아요.' },
-      { id: 'stretch', label: '스트레칭', tier: 2, strand: '움직임', verify: 'bracket',
-        guide: '시작을 누르고 몸을 펴 보세요. 몇 분이든 괜찮아요.' },
-      { id: 'steps', label: '100보 걷기', tier: 2, strand: '움직임', verify: 'steps', steps: 100,
-        guide: '폰을 들고 걸으면 세어 볼게요. 집 안을 돌아도 돼요.' },
-    ],
-  },
-  soil: {
-    name: '흙', column: 3, ...RESOURCE_THEMES.soil,
-    items: [
-      { id: 'bed', label: '이불 정리', tier: 1, strand: '정리', verify: 'photo',
-        guide: '정리한 자리를 한 장 찍어 주세요. 반듯하지 않아도 괜찮아요.' },
-      { id: 'snack', label: '간식 먹기', tier: 1, strand: '먹기', verify: 'photo',
-        guide: '먹을 것이나 먹은 자리를 한 장 담아 주세요. 뭐든 좋아요.' },
-      { id: 'charge', label: '휴대폰 충전', tier: 1, strand: '생활', verify: 'capture',
-        guide: '충전 중인 화면을 캡처해 올려 주세요.' },
-      { id: 'tidy', label: '정리하기', tier: 2, strand: '정리', verify: 'beforeAfter',
-        guide: '치우기 전과 치운 뒤를 한 장씩 담아 주세요. 한 군데만 해도 돼요.' },
-      { id: 'meal', label: '밥 먹기', tier: 2, strand: '먹기', verify: 'photo',
-        guide: '차린 밥상이나 먹고 있는 것을 한 장 찍어 주세요.' },
-      { id: 'trash', label: '쓰레기 버리기', tier: 3, strand: '정리', verify: 'beforeAfter',
-        guide: '버리기 전과 버린 뒤를 한 장씩 담아 주세요.' },
-    ],
-  },
-};
 // 받침 유무에 맞춰 조사를 붙인다 (물이/공기가, 햇빛을/공기를)
 const withJosa = (word, withBatchim, withoutBatchim) => {
   const code = word.charCodeAt(word.length - 1) - 0xac00;
   return word + (code >= 0 && code <= 11171 && code % 28 !== 0 ? withBatchim : withoutBatchim);
 };
 
-const RESOURCE_KINDS = Object.keys(RESOURCE_MISSIONS);
-const EMPTY_COUNTS = Object.fromEntries(RESOURCE_KINDS.map((kind) => [kind, 0]));
-// ── 공급·그릇 표 ──────────────────────────────
-// 상태는 6개(씨앗~만개), 요구는 5개다. 마지막 상태인 만개에는 요구가 없다
-// 단계별 공급 합계: 2 · 5 · 5 · 8 · 8 = 28회
-// 단계별 그릇 칸수: 1 · 2 · 2 · 2 · 3
-// 단계별 미션 수  = 공급 × 그릇 = 2 + 10 + 10 + 16 + 24 = 62개
-// 하루에 요소당 한 번만 공급하므로 주 요소의 11회가 만개까지의 최소 일수가 된다
-const VESSEL = [1, 2, 2, 2, 3];
-// 요소를 역할(주/보조/흙)로 두고, 꽃마다 어떤 요소가 그 역할을 맡는지만 바꾼다.
-// 보조 둘은 요구량이 같고, 구분은 뱃지 배치 순서에만 쓴다.
-// 흙은 역할 회전에 넣지 않는다. 어느 꽃에게나 같은 땅이다.
-// 열 = 요구 번호(씨앗→새싹 … 반개→만개). 모든 열은 단조 비감소다.
-const SUPPLY_SHAPE = {
-  main: [1, 2, 2, 3, 3],   // 11회 · 24미션
-  second: [0, 1, 1, 2, 2], //  6회 · 14미션
-  third: [0, 1, 1, 2, 2],  //  6회 · 14미션
-  soil: [1, 1, 1, 1, 1],   //  5회 · 10미션
-};
-const FLOWERS = {
-  crocus: { name: '크로커스', art: 'crocus', main: 'water', second: 'air', third: 'sun' },
-  daisy: { name: '데이지', art: 'bellis', main: 'sun', second: 'water', third: 'air' },
-  anemone: { name: '아네모네', art: 'anemone', main: 'air', second: 'water', third: 'sun' },
-};
-const ROLES = ['main', 'second', 'third'];
-
-// 단계가 오를수록 높은 tier가 섞여 나온다. 점수가 아니라 등장 확률이다
-// 행 = 단계(씨앗~만개), 열 = tier 1·2·3. 0이면 그 단계에서는 아예 나오지 않는다
-// 1단계만 → 2단계가 섞이고 → 봉오리에서 3단계가 처음 보인다
-const TIER_WEIGHT = [
-  [8, 0, 0], // 씨앗
-  [6, 1, 0], // 새싹
-  [3, 3, 0], // 줄기
-  [2, 4, 1], // 봉오리
-  [1, 3, 3], // 반개
-  [1, 3, 3], // 만개
-];
-
-const STAGE_NAMES = ['🫘 씨앗 단계', '🌱 새싹 단계', '🌿 줄기 단계', '🌷 봉오리 단계', '🌸 반개 단계', '🌺 만개'];
-const LAST_STAGE = STAGE_NAMES.length - 1;
-
 // 꽃 성장 그림 1~13번 (public/{꽃}{n}.png). 꽃마다 13장씩 따로 있다
 // 밑동(baseX)은 아래쪽 30% 구간의 알파 가중 가로 무게중심 = 뿌리목.
 // 맨 아래 띠의 평균을 쓰면 잎이 한쪽으로 퍼진 그림에서 줄기가 구멍 밖으로 밀려난다.
 // 모든 그림의 밑동을 같은 바닥점(PLANT_GROUND)에 맞추고 height(px)만큼 보이게 키운다
-const PLANT_GROUND = 60;
-const PLANT_ART = {
-  crocus: {
-    1: { size: [1254, 1254], baseX: 629, baseY: 1169, top: 895, height: 80 },
-    2: { size: [1254, 1254], baseX: 644, baseY: 1112, top: 581, height: 110 },
-    3: { size: [1254, 1254], baseX: 655, baseY: 1139, top: 517, height: 140 },
-    4: { size: [1254, 1254], baseX: 683, baseY: 1130, top: 401, height: 170 },
-    5: { size: [1254, 1254], baseX: 687, baseY: 1140, top: 321, height: 196 },
-    6: { size: [1254, 1254], baseX: 688, baseY: 1142, top: 295, height: 216 },
-    7: { size: [1254, 1254], baseX: 689, baseY: 1144, top: 292, height: 234 },
-    8: { size: [1254, 1254], baseX: 695, baseY: 1149, top: 277, height: 250 },
-    9: { size: [1254, 1254], baseX: 693, baseY: 1179, top: 237, height: 266 },
-    10: { size: [1254, 1254], baseX: 698, baseY: 1185, top: 237, height: 282 },
-    11: { size: [1254, 1254], baseX: 699, baseY: 1190, top: 228, height: 287.2 },
-    12: { size: [1254, 1254], baseX: 699, baseY: 1188, top: 222, height: 293 },
-    13: { size: [1254, 1254], baseX: 705, baseY: 1206, top: 156, height: 293 },
-  },
-  bellis: {
-    1: { size: [1254, 1254], baseX: 653, baseY: 1176, top: 855, height: 42 },
-    2: { size: [1254, 1254], baseX: 660, baseY: 1174, top: 815, height: 54 },
-    3: { size: [1254, 1254], baseX: 721, baseY: 1177, top: 669, height: 76 },
-    4: { size: [1254, 1254], baseX: 809, baseY: 1160, top: 599, height: 100 },
-    5: { size: [1254, 1254], baseX: 763, baseY: 1165, top: 578, height: 112 },
-    6: { size: [1254, 1254], baseX: 751, baseY: 1170, top: 499, height: 140 },
-    7: { size: [1254, 1254], baseX: 719, baseY: 1177, top: 287, height: 165 },
-    8: { size: [1254, 1254], baseX: 702, baseY: 1174, top: 190, height: 190 },
-    9: { size: [1254, 1254], baseX: 702, baseY: 1175, top: 184, height: 218 },
-    10: { size: [1254, 1254], baseX: 701, baseY: 1176, top: 169, height: 246 },
-    11: { size: [1254, 1254], baseX: 702, baseY: 1175, top: 173, height: 248.3 },
-    12: { size: [1254, 1254], baseX: 702, baseY: 1188, top: 156, height: 256.3 },
-    13: { size: [1254, 1254], baseX: 696, baseY: 1184, top: 142, height: 258.8 },
-  },
-  anemone: {
-    1: { size: [1254, 1254], baseX: 622, baseY: 1164, top: 927, height: 70 },
-    2: { size: [1254, 1254], baseX: 627, baseY: 1172, top: 863, height: 95 },
-    3: { size: [1254, 1254], baseX: 793, baseY: 1134, top: 603, height: 130 },
-    4: { size: [1254, 1254], baseX: 840, baseY: 1160, top: 518, height: 165 },
-    5: { size: [1254, 1254], baseX: 745, baseY: 1167, top: 84, height: 196 },
-    6: { size: [1254, 1254], baseX: 755, baseY: 1170, top: 108, height: 216 },
-    7: { size: [1254, 1254], baseX: 742, baseY: 1234, top: 93, height: 236 },
-    8: { size: [1254, 1254], baseX: 740, baseY: 1190, top: 63, height: 254 },
-    9: { size: [1254, 1254], baseX: 754, baseY: 1232, top: 51, height: 272 },
-    10: { size: [1254, 1254], baseX: 740, baseY: 1234, top: 2, height: 288 },
-    11: { size: [1254, 1254], baseX: 740, baseY: 1237, top: 8, height: 302 },
-    12: { size: [1254, 1254], baseX: 690, baseY: 1253, top: 20, height: 312 },
-    13: { size: [1024, 1024], baseX: 555, baseY: 981, top: 72, height: 320 },
-  },
-};
-const getHourDistance = (h1, h2) => {
-  const diff = Math.abs(h1 - h2);
-  return Math.min(diff, 24 - diff);
-};
-
-const calculateWeight = (currentHour, centerHour, range) => {
-  const dist = getHourDistance(currentHour, centerHour);
-  if (dist >= range) return 0;
-  return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
-};
-
-export default function App({ view = 'flower', flower = 'crocus', initialGarden, onGardenChange, children, onStageChange, currentHour, onMissionComplete, missionRequest, onMissionRequestHandled, unavailableEnvironment = [], onPlaySound }) {
+export default function App({ userId, view = 'flower', flower = 'crocus', initialGarden, onGardenChange, onCommitMission, children, onStageChange, currentHour, onMissionComplete, missionRequest, onMissionRequestHandled, unavailableEnvironment = [], onPlaySound }) {
   const [restored] = useState(() => initialGarden ?? emptyGarden());
   const resourceMissions = useMemo(() => {
     const blocked = new Set(unavailableEnvironment);
@@ -451,6 +249,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
   const [openVerify, setOpenVerify] = useState(null);
   const [doneMissions, setDoneMissions] = useState(restored.doneMissions);
   const [rewardedResource, setRewardedResource] = useState(null);
+  const [completionError, setCompletionError] = useState('');
   useEffect(() => {
     if (!rewardedResource) return undefined;
     const timer = setTimeout(() => setRewardedResource(null), 850);
@@ -477,15 +276,16 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
   // 미션 완료 → 한 칸 몫을 채울 양으로 쌓아 두고, 각 뱃지 루프가 조금씩 흘려 넣는다
   const toggleMission = (kind, id, photo = null) => {
     if (doneMissions[kind].includes(id)) return;
-    setDoneMissions((prev) => ({
-      ...prev,
-      [kind]: [...prev[kind], id],
-    }));
     const { items } = resourceMissions[kind];
-    onMissionComplete?.(createMissionRecord({
-      missionId: id, kind, title: items.find(item => item.id === id).label, photo,
-      method: items.find(item => item.id === id)?.verify ?? 'manual',
-    }));
+    const item = items.find(entry => entry.id === id);
+    if (!item) return false;
+    const record = createMissionRecord({ missionId: id, kind, title: item.label, photo, method: item.verify ?? 'manual' });
+    const next = gardenReducer(captureGarden(), { type: 'completeMission', kind, missionId: id });
+    try { onCommitMission?.(next, record); }
+    catch (error) { setCompletionError(error.message); return false; }
+    setCompletionError('');
+    setDoneMissions(next.doneMissions);
+    onMissionComplete?.({ ...record, gardenManaged: Boolean(onCommitMission) });
     const share = 100 / vesselSize;
     const { pending, exp } = missionFill[kind];
     if (doneMissions[kind].length + 1 >= vesselSize) {
@@ -497,6 +297,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
     setRewardedResource(kind);
     onPlaySound?.(kind);
     missionFill[kind].setFilling(true);
+    return true;
   };
 
   // 가득 찬 원소를 쓰면 미션도 새로 시작
@@ -608,8 +409,8 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
   // 그림이 바뀔 때 깜빡이지 않도록 고른 꽃의 그림을 미리 받아 둔다
   useEffect(() => {
     const art = FLOWERS[flower]?.art ?? FLOWERS.crocus.art;
-    Object.keys(PLANT_ART[art]).forEach((frame) => { new Image().src = `${BASE_URL}${art}${frame}.png`; });
-  }, [flower]);
+    [Math.max(1, plantFrame), Math.min(13, plantFrame + 1)].forEach(frame => { new Image().src = assetUrl(`${art}${frame}`, BASE_URL); });
+  }, [flower, plantFrame]);
 
   // [성장] 한 단계에서 네 원소를 각각 한 번씩 끝까지 주면 다음 단계로 자란다
   // supplying: 가득 채워 주기 시작한 원소 (도중에 멈춰도 이어서 줄 수 있음)
@@ -688,7 +489,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
   latestGarden.current = captureGarden;
   // Synchronous durable cache after each committed simulation update; remote writes
   // are coalesced by useGarden. Animation refs are sampled again before page exit.
-  useEffect(() => { onGardenChange?.(captureGarden()); });
+  useEffect(() => { onGardenChange?.(captureGarden()); }, [stage, growthStartedAt, advanceAt, given, supplying, doneMissions, waterExp, sunExp, lifeExp, soilExp, onGardenChange]);
   useEffect(() => {
     const checkpoint = () => onGardenChange?.(latestGarden.current());
     const visible = () => { if (document.hidden) checkpoint(); };
@@ -703,6 +504,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
   // 요소마다 지금 보여 줄 미션 3개.
   // 단계가 오를수록 높은 tier가 섞이고, 같은 결에서 두 개를 뽑지 않는다.
   // 날짜·단계·공급 횟수로 고정해서 한 그릇을 채우는 동안에는 같은 셋이 뜬다
+  const missionDay = new Date().toDateString();
   const missionSlate = useMemo(() => {
     const now = new Date();
     const day = now.getFullYear() * 372 + now.getMonth() * 31 + now.getDate();
@@ -735,7 +537,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
       return [kind, picked];
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resourceMissions, stage, given]);
+  }, [resourceMissions, stage, given, missionDay]);
 
   // 요소를 고르지 않았을 때 보여 줄 추천 미션 3개.
   // 각 요소의 셋에서 아직 안 한 첫 미션을 하나씩 가져와, 주 요소부터 최대 3개를 보여 준다
@@ -878,518 +680,8 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
     };
   }, [isPouring]);
 
-  // 햇빛 뱃지 캔버스
-  useEffect(() => {
-    const canvas = sunCanvas;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const width = 104;
-    const height = 104;
-    const centerX = 52;
-    const centerY = 52;
-    const orbRadius = 52;
-    let frameCount = 0;
-    let animId;
+  useResourceCanvases({ sunCanvas, isChargingSunRef, isSunActive, pendingSunRef, sunAmountRef, setIsSunFilling, sunFlareParticles, setSunExp, view, balloonCanvas, isBlowingUpdraftRef, isWindActive, pendingAirRef, airAmountRef, setIsAirFilling, balloonParticles, setLifeExp, soilCanvasRef, isChargingSoilRef, isSoilActive, pendingSoilRef, soilTerrainCols, soilParticles, isSoilFillingRef, setIsSoilFilling, setSoilExp, setIsSoilActive });
 
-    const animateSun = () => {
-      ctx.clearRect(0, 0, width, height);
-
-      const isHoldCharging = isChargingSunRef.current && !isSunActive;
-      const pending = pendingSunRef.current;
-
-      if (isHoldCharging) {
-        sunAmountRef.current = Math.min(100, sunAmountRef.current + 0.65);
-      } else if (pending !== 0) {
-        // 미션 보상: 쌓아 둔 몫을 충전과 같은 속도로 흘려 넣는다
-        const step = Math.sign(pending) * Math.min(0.65, Math.abs(pending));
-        pendingSunRef.current = Math.abs(pending - step) < 0.001 ? 0 : pending - step;
-        sunAmountRef.current = Math.max(0, Math.min(100, sunAmountRef.current + step));
-        if (pendingSunRef.current === 0) setIsSunFilling(false);
-      }
-
-      if (isHoldCharging || pending > 0) {
-        if (Math.random() < 0.65) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = Math.random() * 1.8 + 1.0;
-          sunFlareParticles.current.push({
-            x: centerX + Math.cos(angle) * (6 + (sunAmountRef.current / 100) * 16),
-            y: centerY + Math.sin(angle) * (6 + (sunAmountRef.current / 100) * 16),
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed,
-            life: 1.0,
-            size: Math.random() * 1.4 + 0.8,
-            color: Math.random() > 0.4 ? '#f6c73b' : '#e8892b',
-          });
-        }
-      }
-
-
-      const p = sunAmountRef.current / 100;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, orbRadius, 0, Math.PI * 2);
-      ctx.clip();
-
-      if (p > 0.001) {
-        const time = frameCount * 0.035;
-        const coreRadius = 7 + Math.pow(p, 0.95) * 47;
-        ctx.lineCap = 'round';
-
-        // 바깥 광선: 주황 크레파스 획
-        const rayCount1 = 16;
-        const maxRayLen1 = 16 + p * 40;
-        ctx.save();
-        ctx.translate(centerX, centerY);
-        ctx.rotate(time * 0.6);
-        ctx.strokeStyle = `rgba(232, 137, 43, ${0.9 * Math.min(1, p * 3)})`;
-        ctx.lineWidth = 3.4;
-        ctx.beginPath();
-        for (let i = 0; i < rayCount1; i++) {
-          const angle = (i / rayCount1) * Math.PI * 2;
-          const wobble = Math.sin(time * 3 + i) * 3.0 * p;
-          const len = maxRayLen1 + wobble;
-          ctx.moveTo(Math.cos(angle) * coreRadius * 0.7, Math.sin(angle) * coreRadius * 0.7);
-          ctx.lineTo(Math.cos(angle) * len, Math.sin(angle) * len);
-        }
-        ctx.stroke();
-        ctx.restore();
-
-        // 안쪽 광선: 노랑 크레파스 획
-        const rayCount2 = 12;
-        const maxRayLen2 = 12 + p * 32;
-        ctx.save();
-        ctx.translate(centerX, centerY);
-        ctx.rotate(-time * 0.9);
-        ctx.strokeStyle = `rgba(246, 199, 59, ${0.95 * Math.min(1, p * 3)})`;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        for (let i = 0; i < rayCount2; i++) {
-          const angle = (i / rayCount2) * Math.PI * 2;
-          const wobble = Math.cos(time * 4 + i) * 2.2 * p;
-          const len = maxRayLen2 + wobble;
-          ctx.moveTo(Math.cos(angle) * coreRadius * 0.7, Math.sin(angle) * coreRadius * 0.7);
-          ctx.lineTo(Math.cos(angle) * len, Math.sin(angle) * len);
-        }
-        ctx.stroke();
-        ctx.restore();
-
-        // 은은한 햇무리: 연노랑으로 한 번 문지른 면
-        const auraRadius = 14 + p * 45;
-        ctx.fillStyle = `rgba(250, 214, 110, ${0.4 * p})`;
-        ctx.beginPath();
-        ctx.arc(centerX, centerY, auraRadius, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 해 본체: 노랑 바탕 + 주황 빗금 + 주황 테두리
-        const core = new Path2D();
-        core.arc(centerX, centerY, coreRadius, 0, Math.PI * 2);
-        ctx.fillStyle = '#f9c93c';
-        ctx.fill(core);
-        ctx.fillStyle = 'rgba(253, 232, 150, 0.85)';
-        ctx.beginPath();
-        ctx.arc(centerX - coreRadius * 0.25, centerY - coreRadius * 0.25, coreRadius * 0.5, 0, Math.PI * 2);
-        ctx.fill();
-        hatchCrayon(ctx, core, 'rgba(232, 137, 43, 0.4)', 5, 1.4);
-        ctx.strokeStyle = '#e8892b';
-        ctx.lineWidth = 3;
-        ctx.stroke(core);
-      }
-
-      for (let i = sunFlareParticles.current.length - 1; i >= 0; i--) {
-        const pt = sunFlareParticles.current[i];
-        pt.x += pt.vx;
-        pt.y += pt.vy;
-        pt.life -= 0.045;
-
-        if (pt.life <= 0) {
-          sunFlareParticles.current.splice(i, 1);
-          continue;
-        }
-
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.size * pt.life, 0, Math.PI * 2);
-        ctx.fillStyle = pt.color;
-        ctx.globalAlpha = pt.life * 0.85;
-        ctx.fill();
-        ctx.globalAlpha = 1.0;
-      }
-
-      ctx.restore();
-
-      if (frameCount % 3 === 0) {
-        setSunExp(sunAmountRef.current);
-      }
-      frameCount++;
-
-      animId = requestAnimationFrame(animateSun);
-    };
-
-    animId = requestAnimationFrame(animateSun);
-    return () => cancelAnimationFrame(animId);
-  }, [sunCanvas, isSunActive, view]);
-
-  // 바람 뱃지 캔버스
-  useEffect(() => {
-    const canvas = balloonCanvas;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const width = 104;
-    const height = 104;
-    const centerX = 52;
-    const centerY = 52;
-    const containerRadius = 52;
-    let frameCount = 0;
-    let animId;
-
-    const animateBalloon = () => {
-      ctx.clearRect(0, 0, width, height);
-
-      const isHoldCharging = isBlowingUpdraftRef.current && !isWindActive;
-      const pending = pendingAirRef.current;
-
-      if (isHoldCharging) {
-        airAmountRef.current = Math.min(100, airAmountRef.current + 0.65);
-      } else if (pending !== 0) {
-        // 미션 보상: 쌓아 둔 몫을 충전과 같은 속도로 불어 넣는다
-        const step = Math.sign(pending) * Math.min(0.65, Math.abs(pending));
-        pendingAirRef.current = Math.abs(pending - step) < 0.001 ? 0 : pending - step;
-        airAmountRef.current = Math.max(0, Math.min(100, airAmountRef.current + step));
-        if (pendingAirRef.current === 0) setIsAirFilling(false);
-      }
-
-      if (isHoldCharging || pending > 0) {
-        if (airAmountRef.current < 99 && Math.random() < 0.6) {
-          balloonParticles.current.push({
-            x: 3,
-            y: centerY + (Math.random() - 0.5) * 3,
-            vx: Math.random() * 1.5 + 1.0,
-            vy: (Math.random() - 0.5) * 0.8,
-            life: 1.0,
-            size: Math.random() * 1.2 + 0.6,
-          });
-        }
-      }
-
-
-      const p = airAmountRef.current / 100;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(centerX, centerY, containerRadius, 0, Math.PI * 2);
-      ctx.clip();
-
-      if (p > 0.0005) {
-        const nozzleX = 0;
-        const nozzleY = centerY;
-
-        const wobble = isBlowingUpdraftRef.current && p < 0.98
-          ? Math.sin(frameCount * 0.5) * 0.6 * (1 - p * 0.8)
-          : 0;
-
-        const balloonRadius = (3 + (containerRadius - 3) * Math.pow(p, 0.72)) + wobble;
-        const sphereCenterX = nozzleX + balloonRadius * (0.88 + 0.12 * p);
-        const sphereCenterY = centerY;
-        const neckRadius = 1.5 + p * 6;
-
-        const numPoints = 64;
-        const points = [];
-
-        for (let i = 0; i <= numPoints; i++) {
-          const angle = (i / numPoints) * Math.PI * 2 - Math.PI;
-          let px = sphereCenterX + balloonRadius * Math.cos(angle);
-          let py = sphereCenterY + balloonRadius * Math.sin(angle);
-
-          const angleDiff = Math.abs(angle);
-          if (angleDiff > Math.PI * 0.55) {
-            const factor = Math.pow((angleDiff - Math.PI * 0.55) / (Math.PI * 0.45), 2.2);
-            px = px * (1 - factor) + nozzleX * factor;
-            const targetY = angle < 0 ? nozzleY - neckRadius : nozzleY + neckRadius;
-            py = py * (1 - factor) + targetY * factor;
-          }
-
-          points.push({ x: px, y: py });
-        }
-
-        const balloon = new Path2D();
-        balloon.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) {
-          const xc = (points[i].x + points[i - 1].x) / 2;
-          const yc = (points[i].y + points[i - 1].y) / 2;
-          balloon.quadraticCurveTo(points[i - 1].x, points[i - 1].y, xc, yc);
-        }
-        balloon.lineTo(points[points.length - 1].x, points[points.length - 1].y);
-        balloon.closePath();
-
-        const lightOffsetX = sphereCenterX - balloonRadius * 0.25;
-        const lightOffsetY = sphereCenterY - balloonRadius * 0.25;
-
-        // 연두 크레파스 바탕 + 초록 빗금 + 진초록 테두리
-        ctx.fillStyle = '#8fce8f';
-        ctx.fill(balloon);
-        hatchCrayon(ctx, balloon, 'rgba(63, 143, 90, 0.4)', 5, 1.4);
-        ctx.strokeStyle = '#3f8f5a';
-        ctx.lineWidth = 2.4;
-        ctx.lineJoin = 'round';
-        ctx.stroke(balloon);
-
-        if (balloonRadius > 8) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.ellipse(
-            lightOffsetX,
-            lightOffsetY,
-            Math.max(1.5, balloonRadius * 0.32),
-            Math.max(1.0, balloonRadius * 0.22),
-            -Math.PI / 10,
-            0,
-            Math.PI * 2
-          );
-          ctx.fillStyle = `rgba(251, 246, 234, ${Math.max(0.35, 0.8 - p * 0.3)})`;
-          ctx.fill();
-          ctx.restore();
-        }
-
-        if (p < 0.98) {
-          ctx.beginPath();
-          ctx.ellipse(1.5, centerY, 1.8, Math.min(10, 2 + p * 8), 0, 0, Math.PI * 2);
-          ctx.fillStyle = '#3f8f5a';
-          ctx.fill();
-        }
-      }
-
-      for (let i = balloonParticles.current.length - 1; i >= 0; i--) {
-        let pt = balloonParticles.current[i];
-        pt.x += pt.vx;
-        pt.y += pt.vy;
-        pt.life -= 0.04;
-
-        if (pt.life <= 0) {
-          balloonParticles.current.splice(i, 1);
-          continue;
-        }
-
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(111, 160, 190, ${pt.life * 0.8})`;
-        ctx.fill();
-      }
-
-      ctx.restore();
-
-      if (frameCount % 3 === 0) {
-        setLifeExp(airAmountRef.current);
-      }
-      frameCount++;
-
-      animId = requestAnimationFrame(animateBalloon);
-    };
-
-    animId = requestAnimationFrame(animateBalloon);
-    return () => cancelAnimationFrame(animId);
-  }, [balloonCanvas, isWindActive, view]);
-
-  // 흙 뱃지 캔버스
-  useEffect(() => {
-    const canvas = soilCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const width = 104;
-    const height = 104;
-    let frameCount = 0;
-    let animId;
-
-    const animateSoil = () => {
-      ctx.clearRect(0, 0, width, height);
-
-      const MAX_VOL = 8800;
-      const soilLevel = () => {
-        let vol = 0;
-        for (let i = 0; i < width; i++) vol += soilTerrainCols.current[i];
-        return (vol / MAX_VOL) * 100;
-      };
-
-      // 흙 한 알이 쌓이면 늘어나는 양(%) — 주변 칸까지 퍼지는 몫 포함, 가장자리 손실 보정
-      const grainLevel = (size) => ((size * 0.95 * 2.72) / MAX_VOL) * 100;
-
-      // budget(%)이 주어지면 그만큼만 뿌리고, 실제로 뿌린 양을 돌려준다
-      const spawnSoil = (currentLevel, budget = Infinity) => {
-        let shiftProgress = Math.max(0, (currentLevel - 70) / 30);
-        let moveDistance = 45 * (4 / 3);
-        let baseX = 7 + shiftProgress * moveDistance;
-        let vxDir = 1 - shiftProgress * (4 / 3);
-        let used = 0;
-
-        for (let i = 0; i < 12 && used < budget; i++) {
-          const size = Math.random() * 0.5 + 0.6;
-          soilParticles.current.push({
-            x: Math.random() * 8 + (baseX - 4),
-            y: -6,
-            vx: (Math.random() * 1.0 + 1.2) * vxDir + (Math.random() - 0.5) * shiftProgress * 0.5,
-            vy: Math.random() * 1.0 + 0.6,
-            state: 'fall',
-            size,
-          });
-          used += grainLevel(size);
-        }
-        return used;
-      };
-
-      if (isChargingSoilRef.current && !isSoilActive) {
-        let currentVol = 0;
-        for (let i = 0; i < width; i++) {
-          currentVol += Math.min(height, soilTerrainCols.current[i]);
-        }
-        let currentLevel = Math.min(100, (currentVol / MAX_VOL) * 100);
-
-        if (currentLevel < 100) spawnSoil(currentLevel);
-      } else if (!isSoilActive && pendingSoilRef.current > 0) {
-        // 미션 보상: 한 칸 몫만큼의 흙만 뿌린다 (뿌린 양을 몫에서 차감)
-        const level = soilLevel();
-        pendingSoilRef.current = level >= 100
-          ? 0
-          : Math.max(0, pendingSoilRef.current - spawnSoil(level, pendingSoilRef.current));
-      } else if (!isSoilActive && pendingSoilRef.current === 0 && isSoilFillingRef.current
-        && !soilParticles.current.some((p) => p.state === 'fall')) {
-        // 뿌린 흙이 다 내려앉으면 채우기 끝
-        setIsSoilFilling(false);
-      } else if (!isSoilActive && pendingSoilRef.current < 0) {
-        // 미션 해제: 한 칸 몫만큼 흙을 고르게 걷어낸다
-        const before = soilLevel();
-        for (let i = 0; i < width; i++) {
-          soilTerrainCols.current[i] = Math.max(0, soilTerrainCols.current[i] - 0.35);
-        }
-        const removed = before - soilLevel();
-        pendingSoilRef.current = removed > 0 ? Math.min(0, pendingSoilRef.current + removed) : 0;
-        if (pendingSoilRef.current === 0) setIsSoilFilling(false);
-      }
-
-      if (isSoilActive) {
-        for (let i = 0; i < width; i++) {
-          soilTerrainCols.current[i] = Math.max(0, soilTerrainCols.current[i] - 0.35);
-        }
-        let currentVol = 0;
-        for (let i = 0; i < width; i++) {
-          currentVol += soilTerrainCols.current[i];
-        }
-        if (currentVol <= 50) {
-          setIsSoilActive(false);
-          soilTerrainCols.current.fill(0);
-        }
-      }
-
-      for (let i = soilParticles.current.length - 1; i >= 0; i--) {
-        let p = soilParticles.current[i];
-
-        if (p.state === 'fall') {
-          p.vy += 0.28;
-          p.x += p.vx;
-          p.y += p.vy;
-
-          if (p.x < 0) { p.x = 0; p.vx *= -0.3; }
-          if (p.x >= width) { p.x = width - 1; p.vx *= -0.3; }
-
-          let ix = Math.floor(p.x);
-          let groundY = height - (soilTerrainCols.current[ix] || 0);
-
-          if (p.y >= groundY) {
-            p.y = groundY;
-            p.state = 'slide';
-            p.vx = 0;
-            p.vy = 0;
-          }
-        } else if (p.state === 'slide') {
-          let ix = Math.floor(p.x);
-          let h = soilTerrainCols.current[ix] || 0;
-          let hL = ix > 0 ? soilTerrainCols.current[ix - 1] : h;
-          let hR = ix < width - 1 ? soilTerrainCols.current[ix + 1] : h;
-
-          let diffL = h - hL;
-          let diffR = h - hR;
-          const REPOSE_ANGLE = 0.03;
-
-          if (Math.max(diffL, diffR) > REPOSE_ANGLE) {
-            if (diffL > diffR && ix > 0) p.x -= 2.2;
-            else if (diffR > diffL && ix < width - 1) p.x += 2.2;
-            else p.x += (Math.random() > 0.5 && ix < width - 1 ? 2.2 : (ix > 0 ? -2.2 : 0));
-
-            p.x = Math.max(0, Math.min(width - 1, p.x));
-            p.y = height - (soilTerrainCols.current[Math.floor(p.x)] || 0);
-          } else {
-            let vol = p.size * 0.95;
-            if (h < height + 25) {
-              soilTerrainCols.current[ix] += vol;
-              if (ix - 1 >= 0) soilTerrainCols.current[ix - 1] += vol * 0.6;
-              if (ix + 1 < width) soilTerrainCols.current[ix + 1] += vol * 0.6;
-              if (ix - 2 >= 0) soilTerrainCols.current[ix - 2] += vol * 0.3;
-              if (ix + 2 < width) soilTerrainCols.current[ix + 2] += vol * 0.3;
-            }
-            soilParticles.current.splice(i, 1);
-          }
-        }
-      }
-
-      const drawSmoothedTerrain = (fillColor, scaleY, offsetHeight) => {
-        const terrain = new Path2D();
-        terrain.moveTo(0, height);
-
-        for (let i = 0; i < width; i++) {
-          let sum = 0;
-          let count = 0;
-          for (let j = -4; j <= 4; j++) {
-            let idx = i + j;
-            if (idx >= 0 && idx < width) sum += soilTerrainCols.current[idx];
-            else if (idx < 0) sum += soilTerrainCols.current[0];
-            else sum += soilTerrainCols.current[width - 1];
-            count++;
-          }
-          let avgHeight = sum / count;
-          terrain.lineTo(i, height - avgHeight * scaleY + offsetHeight);
-        }
-        terrain.lineTo(width, height);
-        terrain.closePath();
-        ctx.fillStyle = fillColor;
-        ctx.fill(terrain);
-        return terrain;
-      };
-
-      // 갈색 크레파스 세 겹 + 맨 위 겹에 빗금
-      drawSmoothedTerrain('#5e3b22', 1.05, -2);
-      drawSmoothedTerrain('#7a4d2c', 1.0, 0);
-      const topSoil = drawSmoothedTerrain('#9a6638', 0.9, 3);
-      hatchCrayon(ctx, topSoil, 'rgba(70, 42, 22, 0.35)', 5, 1.4);
-
-      ctx.strokeStyle = '#7a4d2c';
-      ctx.beginPath();
-      for (let p of soilParticles.current) {
-        ctx.moveTo(p.x, p.y);
-        if (p.state === 'fall') {
-          ctx.lineTo(p.x - p.vx * 1.2, p.y - p.vy * 1.2);
-        } else {
-          ctx.lineTo(p.x + p.size, p.y);
-        }
-      }
-      ctx.lineWidth = 1.2;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-
-      if (frameCount % 3 === 0) {
-        let totalVol = 0;
-        for (let i = 0; i < width; i++) totalVol += soilTerrainCols.current[i];
-        setSoilExp(Math.min(100, (totalVol / 8800) * 100));
-      }
-      frameCount++;
-
-      animId = requestAnimationFrame(animateSoil);
-    };
-
-    animId = requestAnimationFrame(animateSoil);
-    return () => cancelAnimationFrame(animId);
-  }, [isSoilActive, view]);
-
-  // 키보드 리스너 (개발용 단축키)
-  // W 물 · L 햇빛 · R 공기 · S 흙: 미션·공급 과정 없이 그 원소를 바로 '이번 단계에 줬음'으로 처리
-  // G: 다음 단계로
   useEffect(() => {
     const SUPPLY_KEYS = { w: 'water', 'ㅈ': 'water', l: 'sun', 'ㅣ': 'sun', r: 'air', 'ㄱ': 'air' };
 
@@ -1448,14 +740,16 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
     if (!isSunActive && !isWindActive) return undefined;
     let animId;
     let frame = 0;
-    const drain = () => {
+    let previousTime = performance.now();
+    const drain = time => {
+      const elapsed = time - previousTime; previousTime = time;
       let emptied = false;
       if (isSunActive) {
-        sunAmountRef.current = Math.max(0, sunAmountRef.current - 0.28);
+        sunAmountRef.current = drainResource(sunAmountRef.current, elapsed);
         if (sunAmountRef.current <= 0) { setIsSunActive(false); setSunExp(0); emptied = true; }
       }
       if (isWindActive) {
-        airAmountRef.current = Math.max(0, airAmountRef.current - 0.28);
+        airAmountRef.current = drainResource(airAmountRef.current, elapsed);
         if (airAmountRef.current <= 0) { setIsWindActive(false); setLifeExp(0); emptied = true; }
       }
       if (!emptied && frame % 3 === 0) {
@@ -1520,17 +814,8 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
     return `brightness(${brightness}) contrast(${contrast}) saturate(${saturate})`;
   }, [weights]);
 
-  const sunOpacity = useMemo(() => Math.max(0, Math.min(1, weights.day * 1.2 + weights.dawn * 0.8 + weights.sunset * 0.4)), [weights]);
-  const moonOpacity = useMemo(() => Math.max(0, Math.min(1, weights.night * 1.2 + weights.sunset * 0.3)), [weights]);
-  const starsOpacity = useMemo(() => weights.night * 0.95 + weights.sunset * 0.25, [weights]);
 
-  const sunProgress = Math.max(0, Math.min(1, (currentHour - 5) / 14));
-  const sunX = `${sunProgress * 80 + 10}%`;
-  const sunY = `${Math.sin(sunProgress * Math.PI) * -38 + 58}%`;
 
-  const moonProgress = currentHour >= 18 ? (currentHour - 18) / 12 : (currentHour + 6) / 12;
-  const moonX = `${moonProgress * 70 + 15}%`;
-  const moonY = `${Math.sin(moonProgress * Math.PI) * -35 + 52}%`;
 
   // 물주기 판정 (130% 스케일에 맞춘 히트박스 보정)
   useEffect(() => {
@@ -2264,7 +1549,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
                   }}
                 >
                   <img
-                    src={`${BASE_URL}${flowerDef.art}${plantFrame}.png`}
+                    src={assetUrl(`${flowerDef.art}${plantFrame}`, BASE_URL)}
                     alt=""
                     draggable={false}
                     style={{
@@ -2368,7 +1653,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
               }}
             >
               <img
-                src={`${BASE_URL}waterr.png`}
+                src={assetUrl('waterr', BASE_URL)}
                 alt="Watering Can"
                 style={{
                   width: '100%',
@@ -2482,22 +1767,25 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
         </section>
       )}
       {view === 'missions' && children}
+      <MissionSaveContext.Provider value={completionError}>
       {meditationOpen && <MeditationMission
         onClose={() => setMeditationOpen(false)}
         onComplete={() => {
-          if (!doneMissions.air.includes('meditate')) toggleMission('air', 'meditate');
-          setMeditationOpen(false);
+          const completed = doneMissions.air.includes('meditate') || toggleMission('air', 'meditate');
+          if (completed) setMeditationOpen(false);
+          return completed;
         }} />}
       {openVerify && <MissionVerify
         key={`${openVerify.kind}-${openVerify.item.id}`}
+        userId={userId}
         kind={openVerify.kind}
         mission={openVerify.item}
         onClose={() => setOpenVerify(null)}
         onDone={(photo) => {
           const { kind, item } = openVerify;
-          if (!doneMissions[kind].includes(item.id)) toggleMission(kind, item.id, photo ?? null);
-          setOpenVerify(null);
+          if (doneMissions[kind].includes(item.id) || toggleMission(kind, item.id, photo ?? null)) setOpenVerify(null);
         }} />}
+      </MissionSaveContext.Provider>
     </main>
   );
 }

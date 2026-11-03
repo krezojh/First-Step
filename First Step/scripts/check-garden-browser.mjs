@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import sharp from 'sharp';
 import { chromium } from 'playwright';
 import { emptyGarden } from '../shared/gardenState.js';
 import { checkResponsiveLayout } from './check-responsive-layout.mjs';
@@ -30,7 +31,9 @@ const harness = server => server.middlewares.use('/__persistence_test', async (_
       import TabApp from '/src/TabApp.jsx';
       const root = createRoot(document.getElementById('root'));
       window.showAccount = id => root.render(React.createElement(TabApp, { userId: id, onSignOut() {} }));
-      window.showAccount('alice');
+      window.renderForReview = element => root.render(element);
+      window.reviewReact = React;
+      window.showAccount(${JSON.stringify(activeUser)});
     </script></html>`);
   response.setHeader('Content-Type', 'text/html'); response.end(html);
 });
@@ -38,7 +41,7 @@ const vite = await createServer({ root, configFile: false, envDir: false,
   plugins: [react(), { name: 'persistence-test-harness', configureServer(server) { harness(server); } }],
   define: { 'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('http://127.0.0.1:54321'),
     'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('test-only-placeholder') },
-  server: { host: '127.0.0.1', port: 0 },
+  server: { host: '127.0.0.1', port: 0, hmr: false },
 });
 let browser;
 try {
@@ -73,6 +76,9 @@ try {
         if (old?.mutation_id === body.p_mutation_id) return respond([old]);
         if ((old?.revision ?? 0) !== body.p_expected_revision) return respond({ code: '40001', message: 'Garden revision conflict' }, 409);
         const row = { user_id: activeUser, state: body.p_state, revision: (old?.revision ?? 0) + 1, mutation_id: body.p_mutation_id };
+        const rows = missions.get(activeUser) || [];
+        for (const completion of body.p_completions || []) { assert.equal(completion.user_id, activeUser); assert.equal(completion.photo, undefined); if (!rows.some(entry => entry.id === completion.id)) rows.push(completion); }
+        missions.set(activeUser, rows);
         remote.set(activeUser, row); return respond([row]);
       }
       return respond({ message: 'Unexpected mock request' }, 500);
@@ -166,12 +172,12 @@ try {
   remote.set('alice', { user_id: 'alice', revision: previous.revision + 1, mutation_id: 'remote-growth', state: grown });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await waitFor(async () => (await page.locator('.stage-label').innerText()).includes('봉오리'));
-  await page.locator('img[src$="crocus6.png"]').waitFor();
-  await page.reload(); await page.locator('img[src$="crocus6.png"]').waitFor();
+  await page.locator('img[src$="crocus6.webp"]').waitFor();
+  await page.reload(); await page.locator('img[src$="crocus6.webp"]').waitFor();
   assert.equal((await snapshot()).growthStartedAt, growthStart);
   await page.clock.setSystemTime(new Date(growthStart + 4 * 3600000));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await page.locator('img[src$="crocus8.png"]').waitFor();
+  await page.locator('img[src$="crocus8.webp"]').waitFor();
   assert.equal((await snapshot()).growthStartedAt, growthStart);
   console.log('PASS: focus sync and real growth frames resume from the original timestamp across reloads');
 
@@ -183,6 +189,72 @@ try {
   await waitFor(async () => (await page.locator('.stage-label').innerText()).includes('줄기'));
   assert.deepEqual((await snapshot()).given, emptyGarden().given);
   console.log('PASS: an expired persisted stage-transition deadline advances exactly once');
+  // Exercise the CURRENT App → MissionVerify path, including its durable reward.
+  activeUser = 'review-ui';
+  await page.evaluate(() => window.showAccount('review-ui'));
+  await page.locator('.stage-label').waitFor();
+  await page.getByRole('button', { name: '미션', exact: true }).click();
+  await page.getByRole('button', { name: /^물 0%/ }).click();
+  await page.locator('.care-panel .mission-item').first().click();
+  await page.locator('dialog[open]').waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.closest('dialog') !== null), true);
+  for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); assert.equal(await page.evaluate(() => document.activeElement.closest('dialog') !== null), true); }
+  await page.keyboard.press('Escape'); await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => document.activeElement.closest('.mission-item') !== null), true);
+  await page.locator('.care-panel .mission-item').first().click();
+  await page.locator('dialog[open]').waitFor();
+  offline = true; await page.keyboard.press('1');
+  await waitFor(async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('first-step:garden:v1:review-ui')).completions || [])).length === 1);
+  const durableCompletion = await page.evaluate(() => JSON.parse(localStorage.getItem('first-step:garden:v1:review-ui')).completions[0]);
+  await page.reload(); await page.locator('.stage-label').waitFor();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('first-step:garden:v1:review-ui')).state.resources.water), 100);
+  await page.getByRole('button', { name: '기록', exact: true }).click();
+  await page.getByRole('heading', { name: durableCompletion.title, exact: true }).waitFor();
+  offline = false; await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await waitFor(() => (missions.get(activeUser) || []).some(row => row.id === durableCompletion.id));
+  assert.equal(missions.get(activeUser).filter(row => row.id === durableCompletion.id).length, 1);
+  console.log('PASS: actual mission modal traps/restores focus, Escape closes it, and completion + reward survive offline reload together');
+  activeUser = 'review-bloom';
+  remote.set(activeUser, { user_id: activeUser, revision: 1, mutation_id: 'bloom', state: { ...emptyGarden(), stage: 5, growthStartedAt: Date.now() - 20 * 3600000 } });
+  await page.evaluate(() => window.showAccount('review-bloom')); await page.locator('.stage-label').waitFor();
+  await page.getByRole('button', { name: '기록', exact: true }).click();
+  assert.match(await page.locator('.fs-growth li[aria-current="step"]').innerText(), /^만개(?:\n현재 단계)?$/);
+  assert.equal(await page.locator('.fs-growth li').count(), 6);
+  await page.getByRole('button', { name: '나', exact: true }).click();
+  assert.ok((await page.locator('.fs-profile-card').innerText()).includes('만개'));
+  await page.getByRole('button', { name: '약관과 개인정보 안내', exact: true }).click();
+  await page.locator('dialog[open]').waitFor();
+  assert.ok((await page.locator('dialog').innerText()).includes('rezonance@kaist.ac.kr'));
+  await page.keyboard.press('Escape');
+  console.log('PASS: full bloom has the same label across garden, journal and profile; policies are available after login');
+  let photoCalls = 0;
+  await context.route('**/api/verification-config', route => route.fulfill({ json: { provider: 'OpenAI' } }));
+  await context.route('**/api/verify-photo', route => {
+    assert.equal(route.request().headers().authorization, 'Bearer local-test-session');
+    const body = route.request().postDataJSON(); assert.equal(body.missionId, 'drink'); assert.ok(body.image.startsWith('data:image/jpeg;base64,'));
+    photoCalls++;
+    return route.fulfill({ status: photoCalls === 1 ? 401 : 200, json: photoCalls === 1 ? { message: '다시 로그인해 주세요.' } : { verdict: 'accepted' } });
+  });
+  await page.evaluate(async () => {
+    const React = window.reviewReact;
+    const { MissionVerify } = await import('/src/VerifyMissions.jsx');
+    const { RESOURCE_MISSIONS } = await import('/shared/missions.js');
+    const { supabase } = await import('/src/supabaseClient.js');
+    window.originalGetSession = supabase.auth.getSession;
+    supabase.auth.getSession = async () => ({ data: { session: { access_token: 'local-test-session' } } });
+    window.photoDone = 0;
+    window.renderForReview(React.createElement(MissionVerify, { userId: 'review-ai', kind: 'water', mission: RESOURCE_MISSIONS.water.items.find(item => item.id === 'drink'), onDone() { window.photoDone++; }, onClose() { window.renderForReview(React.createElement('p', null, 'closed')); } }));
+  });
+  const jpeg = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#55aadd' } }).jpeg().toBuffer();
+  await page.locator('dialog[open] input[type="file"]').first().setInputFiles({ name: 'test.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await page.getByRole('status').filter({ hasText: '다시 로그인해 주세요.' }).waitFor();
+  assert.equal(await page.evaluate(() => window.photoDone), 0);
+  await page.locator('dialog[open] input[type="file"]').first().setInputFiles({ name: 'test.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await page.getByRole('button', { name: '다 했어요', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.photoDone), 1); assert.equal(photoCalls, 2);
+  await page.keyboard.press('Escape');
+  await page.evaluate(async () => { const { supabase } = await import('/src/supabaseClient.js'); supabase.auth.getSession = window.originalGetSession; });
+  console.log('PASS: current photo UI sends the session token, keeps authentication failure retryable and completes only after acceptance');
   await checkResponsiveLayout({ browser, mock, remote, url, setActiveUser: id => { activeUser = id; } });
   activeUser = 'alice';
   assert.deepEqual(errors, []);

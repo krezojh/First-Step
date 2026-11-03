@@ -1,9 +1,8 @@
-import { StrictMode, useEffect, useState } from 'react'
+import { StrictMode, Suspense, lazy, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/nunito/latin-700.css'
 import './index.css'
 import './loading.css'
-import TabApp from './TabApp.jsx'
 import { prepareLegacyFlowerMigration } from '../shared/userFlower.js'
 import { AccountScreen, EnvironmentScreen, TermsScreen, VerificationScreen } from './Onboarding.jsx'
 import introSprout from './assets/intro-sprout-v2.webp'
@@ -20,9 +19,11 @@ import {
   writeOnboardingState,
 } from '../shared/onboardingState.js'
 import {
+  CONSENT_VERSION,
   getAuthErrorMessage,
   getCurrentSession,
   loadProfile,
+  loadConsents,
   onAuthStateChange,
   PROFILE_ONBOARDING_VERSION,
   resendSignupEmail,
@@ -32,6 +33,8 @@ import {
   signOut,
   signUpWithEmail,
 } from './authService.js'
+
+const TabApp = lazy(() => import('./TabApp.jsx'))
 
 function IntroScreen({ onStart }) {
   return (
@@ -92,12 +95,13 @@ function LoadingScreen() {
 function RootApp() {
   const [screen, setScreen] = useState('intro')
   const [onboarding, setOnboarding] = useState(() => {
-    prepareLegacyFlowerMigration(window.localStorage)
-    return readOnboardingState(window.localStorage)
+    let storage; try { storage = window.localStorage } catch { /* Use server state. */ }
+    prepareLegacyFlowerMigration(storage)
+    return readOnboardingState(storage)
   })
 
   useEffect(() => {
-    writeOnboardingState(window.localStorage, onboarding)
+    try { writeOnboardingState(window.localStorage, onboarding) } catch { /* Use server state. */ }
   }, [onboarding])
 
   useEffect(() => onAuthStateChange(event => {
@@ -125,7 +129,15 @@ function RootApp() {
     })
 
     try {
-      if (next.termsAcceptedAt) await saveConsents(user.id, next.termsAcceptedAt)
+      if (baseState.consentsPending) await saveConsents(user.id, baseState)
+      const consents = await loadConsents(user.id)
+      const consentVersions = Object.fromEntries(consents.map(row => [row.document_type, row.document_version]))
+      if (!['service', 'privacy', 'ai'].every(id => consentVersions[id] === CONSENT_VERSION)) {
+        setOnboarding({ ...next, terms: { service: false, privacy: false, ai: false }, termsAcceptedAt: null, consentVersions: {}, consentsPending: false })
+        setScreen('terms')
+        return {}
+      }
+      next = { ...next, terms: { service: true, privacy: true, ai: true }, consentVersions, termsAcceptedAt: consents[0].accepted_at, consentsPending: false }
       const profile = await loadProfile(user.id)
       if (profile?.onboarding_completed_at && profile.onboarding_version === PROFILE_ONBOARDING_VERSION) {
         next = completeOnboarding(next, profile.missing_environment || [], new Date(profile.onboarding_completed_at))
@@ -190,7 +202,6 @@ function RootApp() {
         environment,
         completedAt: completed.completedAt,
       })
-      if (completed.termsAcceptedAt) await saveConsents(session.user.id, completed.termsAcceptedAt)
       setOnboarding(completed)
       setScreen('loading')
       return {}
@@ -275,7 +286,7 @@ function RootApp() {
 
   return (
     <div className="app-enter">
-      <TabApp userId={onboarding.account?.userId || null} unavailableEnvironment={onboarding.environment || []} onSignOut={handleSignOut} />
+      <Suspense fallback={<LoadingScreen />}><TabApp userId={onboarding.account?.userId || null} unavailableEnvironment={onboarding.environment || []} onSignOut={handleSignOut} /></Suspense>
     </div>
   )
 }

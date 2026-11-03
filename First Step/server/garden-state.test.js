@@ -249,7 +249,7 @@ test('repository filters by owner and binds RPC to the expected login; server st
   await repo.load('alice');
   await repo.save('alice', { id: 'retry-id', revision: 0, state: progressed() });
   assert.deepEqual(calls[1], ['user_id', 'alice']);
-  assert.deepEqual(Object.keys(calls[2].args).sort(), ['p_expected_revision', 'p_mutation_id', 'p_state', 'p_user_id']);
+  assert.deepEqual(Object.keys(calls[2].args).sort(), ['p_completions', 'p_expected_revision', 'p_mutation_id', 'p_state', 'p_user_id']);
   assert.equal(calls[2].args.p_user_id, 'alice');
   await assert.rejects(repo.load('bob'), /Invalid account/);
   const denied = createGardenRepository({ rpc: async () => ({ error: { code: '40001' } }) });

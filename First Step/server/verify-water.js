@@ -1,3 +1,4 @@
+import { createPhotoLimiter } from './photoAuth.js';
 import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 const MAX_BODY = 3 * 1024 * 1024;
 const schema = {
@@ -74,7 +75,7 @@ export async function judgePhoto(image, missionId, { apiKey, provider = 'openai'
 }
 
 export function waterMiddleware(settings) {
-  let busy = false;
+  const limiter = settings.limiter || createPhotoLimiter();
   return async (req, res, next) => {
     const route = req.url?.split('?')[0];
     if (!['/api/verify-photo', '/api/verify-water', '/api/verification-config'].includes(route)) return next();
@@ -82,21 +83,30 @@ export function waterMiddleware(settings) {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(data));
     };
+    const origin = req.headers.origin;
+    const allowed = !origin || settings.allowedOrigins?.includes(origin) || (() => { try { return new URL(origin).host === req.headers.host; } catch { return false; } })();
+    if (!allowed) return send(403, { message: '앱 화면에서 다시 시도해 주세요.' });
+    if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.writeHead(204); return res.end();
+    }
     if (route === '/api/verification-config' && req.method === 'GET') {
       return send(200, { provider: settings.provider === 'openrouter' ? 'OpenRouter' : 'OpenAI' });
     }
     if (req.method !== 'POST') return send(405, { message: '사진을 선택해서 다시 시도해 주세요.' });
-    // Local prototype: reject cross-origin calls and avoid concurrent paid requests.
-    const origin = req.headers.origin;
-    if (origin) {
-      try { if (new URL(origin).host !== req.headers.host) return send(403, { message: '앱 화면에서 다시 시도해 주세요.' }); }
-      catch { return send(403, { message: '앱 화면에서 다시 시도해 주세요.' }); }
-    }
     if (!settings.apiKey) return send(503, { message: '사진 확인 기능을 준비 중이에요. 잠시 후 다시 시도해 주세요.' });
-    if (busy) return send(429, { message: '다른 사진을 확인 중이에요. 잠시 후 다시 시도해 주세요.' });
-    if (!req.headers['content-type']?.startsWith('application/json')) return send(415, { message: '사진을 다시 선택해 주세요.' });
-    busy = true;
+    const token = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
+    if (!token) return send(401, { message: '로그인 후 사진을 다시 확인해 주세요.' });
+    let userId;
+    try { userId = await settings.authenticate?.(token); }
+    catch { return send(503, { message: '로그인 정보를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.' }); }
+    if (!userId) return send(401, { message: '로그인 후 사진을 다시 확인해 주세요.' });
+    if (!limiter.enter(userId)) return send(429, { message: '사진을 확인 중이에요. 잠시 후 다시 시도해 주세요.' });
     try {
+      if (!req.headers['content-type']?.startsWith('application/json')) return send(415, { message: '사진을 다시 선택해 주세요.' });
+      req.setTimeout(15000, () => req.destroy());
       let size = 0;
       const chunks = [];
       for await (const chunk of req) {
@@ -116,6 +126,8 @@ export function waterMiddleware(settings) {
       if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
         return send(400, { message: '사진 파일을 다시 선택해 주세요.' });
       }
+      if (!limiter.consume(userId)) return send(429, { message: '오늘 사진 확인을 많이 이용했어요. 잠시 쉬었다 다시 만나요.' });
+      if (settings.consumeQuota && !await settings.consumeQuota(token)) return send(429, { message: '사진 확인 한도에 도달했어요. 잠시 후 다시 시도해 주세요.' });
       send(200, await judgePhoto(body.image, missionId, settings));
     } catch (error) {
       const code = ['TimeoutError', 'AbortError'].includes(error.name) ? 'timeout' : error.code || 'connection';
@@ -131,6 +143,6 @@ export function waterMiddleware(settings) {
         connection: 'AI 서비스의 확인 결과를 받지 못했어요. 잠시 후 다시 시도해 주세요.',
       };
       if (!res.writableEnded) send(502, { code, message: messages[code] || messages.connection });
-    } finally { busy = false; }
+    } finally { limiter.leave(userId); }
   };
 }

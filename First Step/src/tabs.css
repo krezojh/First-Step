@@ -74,7 +74,7 @@
 .fs-art-stage-1 { --art: url('./assets/tabs/journal.webp'); --x: 200; --y: 710; --w: 124; --h: 196; }
 .fs-art-stage-2 { --art: url('./assets/tabs/journal.webp'); --x: 360; --y: 710; --w: 124; --h: 196; }
 .fs-art-stage-3 { --art: url('./assets/tabs/journal.webp'); --x: 522; --y: 710; --w: 124; --h: 196; }
-.fs-art-stage-4 { --art: url('./assets/tabs/journal.webp'); --x: 675; --y: 710; --w: 124; --h: 196; }
+.fs-art-stage-4, .fs-art-stage-5 { --art: url('./assets/tabs/journal.webp'); --x: 675; --y: 710; --w: 124; --h: 196; }
 .fs-art-seed-memory { --art: url('./assets/tabs/journal.webp'); --x: 58; --y: 1040; --w: 220; --h: 220; }
 .fs-art-avatar, .fs-art-sprout { --art: url('./assets/tabs/profile.webp'); --x: 66; --y: 423; --w: 243; --h: 251; border-radius: 50%; }
 .fs-stats { display: grid; grid-template-columns: 1fr 1fr; background: #eff1e5; border-radius: 20px; padding: 24px 0; margin-bottom: 29px; color: #2d4439; }
