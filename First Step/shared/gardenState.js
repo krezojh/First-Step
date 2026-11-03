@@ -13,10 +13,12 @@ export const emptyGarden = () => ({
   version: 1, stage: 0, growthStartedAt: null, advanceAt: null,
   given: mapKinds(() => 0), supplying: mapKinds(() => false),
   resources: mapKinds(() => 0), doneMissions: mapKinds(() => []),
+  // 그 요소를 마지막으로 다 준 시각. 하루에 한 번만 주도록 여기서 날을 센다
+  lastSupplyAt: mapKinds(() => null),
 });
 const timestamp = value => value === null || (Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000);
 export function validGarden(value) {
-  const keys = ['version', 'stage', 'growthStartedAt', 'advanceAt', 'given', 'supplying', 'resources', 'doneMissions'];
+  const keys = ['version', 'stage', 'growthStartedAt', 'advanceAt', 'given', 'supplying', 'resources', 'doneMissions', 'lastSupplyAt'];
   return value?.version === 1 && Number.isInteger(value.stage) && value.stage >= 0 && value.stage <= 5
     && Object.keys(value).every(key => keys.includes(key))
     && ['given', 'supplying', 'resources', 'doneMissions'].every(field => value[field] && Object.keys(value[field]).every(key => GARDEN_KINDS.includes(key)))
@@ -26,7 +28,9 @@ export function validGarden(value) {
       && typeof value.supplying?.[kind] === 'boolean'
       && Number.isFinite(value.resources?.[kind]) && value.resources[kind] >= 0 && value.resources[kind] <= 100
       && Array.isArray(value.doneMissions?.[kind]) && value.doneMissions[kind].length <= 64
-      && value.doneMissions[kind].every(id => typeof id === 'string' && id.length > 0 && id.length <= 64));
+      && value.doneMissions[kind].every(id => typeof id === 'string' && id.length > 0 && id.length <= 64)
+      // 이 칸이 없던 때 저장된 정원도 그대로 받아들인다
+      && (value.lastSupplyAt === undefined || timestamp(value.lastSupplyAt?.[kind] ?? null)));
 }
 export function frameAt(stage, startedAt, now = Date.now()) {
   const from = STAGE_FRAME[stage - 1] ?? 0;
@@ -51,7 +55,8 @@ export function legacyGarden(storage, userId) {
 // jsonb returns keys in a different order than JS objects. Equality must not turn
 // every unchanged remote restore into a new write (or close an active mission).
 const fingerprint = state => JSON.stringify([state.version, state.stage, state.growthStartedAt, state.advanceAt,
-  ...GARDEN_KINDS.map(kind => [state.given[kind], state.supplying[kind], state.resources[kind], state.doneMissions[kind]])]);
+  ...GARDEN_KINDS.map(kind => [state.given[kind], state.supplying[kind], state.resources[kind],
+    state.doneMissions[kind], state.lastSupplyAt?.[kind] ?? null])]);
 const same = (a, b) => fingerprint(a) === fingerprint(b);
 const conflict = () => Object.assign(new Error('Garden revision conflict'), { code: 'GARDEN_CONFLICT' });
 export function createGardenRepository(client) {

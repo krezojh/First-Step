@@ -70,6 +70,8 @@ export const RESOURCE_MISSIONS = {
         guide: '보고 있는 쪽이나 화면을 한 장 담아 주세요. 한 편만 봐도 돼요.' },
       { id: 'sound', label: '소리 기록', tier: 2, strand: '소리', verify: 'record',
         guide: '지금 들리는 소리를 담아 보세요. 빗소리든 바깥 소리든 조용함이든 괜찮아요.' },
+      { id: 'sing', label: '노래 부르기', tier: 3, strand: '소리', verify: 'record', replay: false,
+        guide: '아는 노래를 소리 내어 불러 보세요. 한 소절만 해도 돼요. 담긴 소리는 다시 들려주지 않고 기기 밖으로도 나가지 않아요.' },
       { id: 'stretch', label: '스트레칭', tier: 2, strand: '움직임', verify: 'bracket',
         guide: '시작을 누르고 몸을 펴 보세요. 몇 분이든 괜찮아요.' },
       { id: 'steps', label: '100보 걷기', tier: 2, strand: '움직임', verify: 'steps', steps: 100,

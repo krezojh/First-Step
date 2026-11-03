@@ -39,13 +39,42 @@ export const TIER_WEIGHT = [
 export const STAGES = ['씨앗', '새싹', '줄기', '봉오리', '반개', '만개'];
 export const STAGE_NAMES = ['🫘 씨앗 단계', '🌱 새싹 단계', '🌿 줄기 단계', '🌷 봉오리 단계', '🌸 반개 단계', '🌺 만개'];
 export const STAGE_FRAME = [0, 2, 5, 8, 11, 13];
-export const GROWTH_HOURS = [0, 3, 3, 3, 12];
+// 그림 한 장이 두 시간. 자라는 걸 지켜보는 게 아니라 들를 때마다 달라져 있도록 한다
+export const GROWTH_HOURS = [4, 6, 6, 6, 4];
 export const LAST_STAGE = STAGE_NAMES.length - 1;
 
 
 const getHourDistance = (h1, h2) => {
   const diff = Math.abs(h1 - h2);
   return Math.min(diff, 24 - diff);
+};
+
+// 정원의 하루는 창밖의 하루와 같은 시각에 저물어야 한다. 해질녘을 18시 30분에
+// 고정해 두면 일몰이 17시 33분인 11월 저녁 8시가 아직 노을로 보인다.
+// 서울의 실제 일몰은 12월 17시 17분부터 6월 19시 56분까지 2시간 40분을 움직인다.
+// NOAA 약식 태양 위치 계산. 위치 권한을 묻지 않도록 한국 좌표를 고정으로 둔다
+const GARDEN_LAT = 37.5665;
+const GARDEN_LON = 126.978;
+const GARDEN_TZ = 9;
+export const sunTimes = (date) => {
+  const yearStart = Date.UTC(date.getFullYear(), 0, 0);
+  const today = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayOfYear = Math.round((today - yearStart) / 86400000);
+  const g = ((2 * Math.PI) / 365) * (dayOfYear - 0.5);
+  const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+    - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g)
+    - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g)
+    - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const lat = (GARDEN_LAT * Math.PI) / 180;
+  const cosHour = Math.cos((90.833 * Math.PI) / 180) / (Math.cos(lat) * Math.cos(decl))
+    - Math.tan(lat) * Math.tan(decl);
+  // 백야·극야에서만 범위를 벗어난다. 그때는 6시·18시로 돌아간다
+  const hourAngle = Math.abs(cosHour) > 1 ? 90 : (Math.acos(cosHour) * 180) / Math.PI;
+  return {
+    sunrise: (720 - 4 * (GARDEN_LON + hourAngle) - eqTime) / 60 + GARDEN_TZ,
+    sunset: (720 - 4 * (GARDEN_LON - hourAngle) - eqTime) / 60 + GARDEN_TZ,
+  };
 };
 
 export const calculateWeight = (currentHour, centerHour, range) => {

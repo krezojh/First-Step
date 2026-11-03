@@ -391,7 +391,8 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
 
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
-      {url ? <audio src={url} controls style={{ width: '100%' }} /> : null}
+      {/* 노래처럼 자기 목소리가 담기는 미션은 되들려주지 않는다. 들린다는 생각만으로도 입이 닫힌다 */}
+      {url && mission.replay !== false ? <audio src={url} controls style={{ width: '100%' }} /> : null}
       {state === 'recording'
         ? <button type="button" style={BTN} onClick={stop}>멈추기</button>
         : state !== 'blocked'
@@ -400,7 +401,9 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
       <p style={NOTE}>
         {state === 'blocked'
           ? '마이크를 쓸 수 없어요. 그냥 완료해도 괜찮아요.'
-          : '기기에만 남아요.'}
+          : mission.replay === false
+            ? '다시 들려주지 않고 기기 밖으로도 나가지 않아요.'
+            : '기기에만 남아요.'}
       </p>
       <button type="button" style={PRIMARY} onClick={() => onDone(null)}>했어요</button>
     </Shell>
