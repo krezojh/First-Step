@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { verificationConfig, verifyPhoto } from './verificationApi.js';
+import './mission-dialog.css';
+import MissionSaveContext from './components/MissionSaveContext.js';
+import Dialog from './components/Dialog.jsx';
+import { deviceStorage, readContent, writeContent } from '../shared/localMissionContent.js';
 import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 import { resourceThemeStyle } from '../shared/resourceThemes.js';
 
@@ -7,16 +12,6 @@ import { resourceThemeStyle } from '../shared/resourceThemes.js';
 // 원칙: 증거가 빠져도 완료된다. 앱은 한 번 묻고 두 번 묻지 않는다.
 // 예외는 AI 판정이 붙은 사진 미션뿐이다. 그쪽은 판정을 통과해야 완료된다.
 
-const BACKDROP = {
-  position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center',
-  background: '#1b2a2daa', backdropFilter: 'blur(6px)', padding: 20,
-};
-const CARD = {
-  width: '100%', maxWidth: 340, maxHeight: '86vh', overflowY: 'auto',
-  background: '#fffdf8', borderRadius: 24, padding: '22px 20px',
-  display: 'grid', gap: 12, boxShadow: '0 18px 40px #15272b40',
-  border: '1px solid var(--resource-line, #e4e2d8)',
-};
 const TITLE = { margin: 0, fontSize: 19, fontWeight: 600, color: '#24383c' };
 const GUIDE = { margin: 0, fontSize: 13.5, lineHeight: 1.7, color: '#56676a' };
 const NOTE = { margin: 0, fontSize: 11.5, lineHeight: 1.6, color: '#95a1a3' };
@@ -38,16 +33,11 @@ const SHOT = { width: '100%', borderRadius: 16, display: 'block', maxHeight: 220
 const BIG = { margin: 0, fontSize: 42, fontWeight: 300, textAlign: 'center', color: 'var(--resource-accent, #3c6f63)' };
 
 function Shell({ kind, mission, children, onClose }) {
-  return (
-    <div style={{ ...BACKDROP, ...resourceThemeStyle(kind) }} role="dialog" aria-modal="true" aria-label={mission.label}>
-      <div style={CARD}>
-        <h2 style={TITLE}>{mission.label}</h2>
-        <p style={GUIDE}>{mission.guide}</p>
-        {children}
-        <button type="button" style={LATER} onClick={onClose}>나중에 할게요</button>
-      </div>
-    </div>
-  );
+  const saveError = useContext(MissionSaveContext);
+  return <Dialog title={mission.label} onClose={onClose} showHeading={false} className="mission-verify-dialog" style={resourceThemeStyle(kind)}>
+    <h2 style={TITLE}>{mission.label}</h2><p style={GUIDE}>{mission.guide}</p>
+    {children}{saveError && <p role="alert">{saveError}</p>}<button type="button" style={LATER} onClick={onClose}>나중에 할게요</button>
+  </Dialog>;
 }
 
 // 업로드 전에 기기에서 다시 그려 크기를 줄이고 사진 메타데이터를 지운다
@@ -87,7 +77,7 @@ function useJudge(kind, mission) {
     aliveRef.current = true;
     if (!judge) return () => { aliveRef.current = false; };
     const controller = new AbortController();
-    fetch('/api/verification-config', { signal: controller.signal })
+    verificationConfig(controller.signal)
       .then((response) => (response.ok ? response.json() : null))
       .then((config) => {
         if (aliveRef.current && ['OpenRouter', 'OpenAI'].includes(config?.provider)) setProvider(config.provider);
@@ -96,16 +86,13 @@ function useJudge(kind, mission) {
   }, [judge]);
 
   const verify = async (image) => {
-    if (!image || !judge || abortRef.current) return;
+    if (!aliveRef.current || !image || !judge || abortRef.current) return;
     const controller = new AbortController();
     abortRef.current = controller;
     const timer = setTimeout(() => controller.abort(), 55000);
     setStatus('checking'); setMessage('');
     try {
-      const response = await fetch('/api/verify-photo', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image, missionId: mission.id }), signal: controller.signal,
-      });
+      const response = await verifyPhoto(image, mission.id, controller.signal);
       const result = await response.json();
       if (!aliveRef.current) return;
       if (!response.ok) throw new Error(result.message || '잠시 후 다시 시도해 주세요.');
@@ -150,7 +137,9 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
   const { judge, status, setStatus, message, setMessage, verify, notice } = useJudge(kind, mission);
   const [photo, setPhoto] = useState(null);
   const fileRef = useRef(null);
+  const cameraRef = useRef(null);
   const pickRef = useRef(0);
+  useEffect(() => () => { pickRef.current++; }, []);
   const busy = status === 'preparing' || status === 'checking';
   const upload = () => { if (!busy) fileRef.current?.click(); };
 
@@ -181,6 +170,8 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp"
         hidden onChange={pick} />
 
+      {mission.verify !== 'capture' && !judge?.uploadOnly && <><input ref={cameraRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={pick} /><button type="button" style={BTN} disabled={busy} onClick={() => cameraRef.current?.click()}>사진 촬영</button></>}
+      {!judge && <button type="button" style={BTN} disabled={busy} onClick={upload}>사진 올리기</button>}
       <p style={NOTE}>{notice}</p>
       <Judged status={status} message={message} />
 
@@ -259,35 +250,19 @@ export function BeforeAfterMission({ kind, mission, onDone, onClose }) {
 // ── 시종버튼 ──────────────────────────────────────────────────
 // 시작을 누르면 폰을 내려놓고, 끝나면 돌아와 누른다.
 // 끝 버튼을 잊어도 완료할 수 있고, 길이는 재지만 평가하거나 기록하지 않는다
-const BRACKET_KEY = 'first-step:bracket';
-
-const readBracket = () => {
-  try {
-    const raw = localStorage.getItem(BRACKET_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
-};
-
-const writeBracket = (value) => {
-  try {
-    if (value) localStorage.setItem(BRACKET_KEY, JSON.stringify(value));
-    else localStorage.removeItem(BRACKET_KEY);
-  } catch { /* 저장이 막혀도 이번 세션에서는 그대로 동작한다 */ }
-};
-
-export function BracketMission({ kind, mission, onDone, onClose }) {
+export function BracketMission({ userId, kind, mission, onDone, onClose }) {
   const [startedAt, setStartedAt] = useState(() => {
-    const open = readBracket();
+    const open = readContent(deviceStorage(), userId, 'bracket');
     return open && open.kind === kind && open.id === mission.id ? open.startedAt : null;
   });
 
   const start = () => {
     const now = Date.now();
     setStartedAt(now);
-    writeBracket({ kind, id: mission.id, startedAt: now });
+    try { writeContent(deviceStorage(), userId, 'bracket', { kind, id: mission.id, startedAt: now }); } catch { /* Session can continue. */ }
   };
 
-  const finish = () => { writeBracket(null); onDone(null); };
+  const finish = () => { try { writeContent(deviceStorage(), userId, 'bracket', null); } catch { /* Session can continue. */ } onDone(null); };
 
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
@@ -331,20 +306,20 @@ export function TimerMission({ kind, mission, onDone, onClose }) {
 }
 
 // ── 메모 ──────────────────────────────────────────────────────
-const NOTE_KEY = 'first-step:notes';
 
-export function NoteMission({ kind, mission, onDone, onClose }) {
+
+export function NoteMission({ userId, kind, mission, onDone, onClose }) {
   const [text, setText] = useState('');
+  const [saveError, setSaveError] = useState('');
 
   const save = () => {
     const trimmed = text.trim();
     if (trimmed) {
       try {
-        const raw = localStorage.getItem(NOTE_KEY);
-        const notes = raw ? JSON.parse(raw) : [];
+        const notes = readContent(deviceStorage(), userId, 'notes', []);
         notes.push({ at: Date.now(), id: mission.id, text: trimmed });
-        localStorage.setItem(NOTE_KEY, JSON.stringify(notes));
-      } catch { /* 저장이 막혀도 미션은 완료된다 */ }
+        writeContent(deviceStorage(), userId, 'notes', notes);
+      } catch { setSaveError('메모를 저장하지 못했어요. 저장공간을 확인하거나 내용을 비우고 다시 눌러주세요.'); return; }
     }
     onDone(null);
   };
@@ -354,7 +329,7 @@ export function NoteMission({ kind, mission, onDone, onClose }) {
       <textarea
         value={text}
         onChange={(event) => setText(event.target.value)}
-        rows={4}
+        rows={4} maxLength={2000} aria-label="오늘의 메모"
         placeholder="오늘은"
         style={{
           width: '100%', padding: 12, borderRadius: 14, border: '1.5px solid #dcd9cd',
@@ -362,7 +337,7 @@ export function NoteMission({ kind, mission, onDone, onClose }) {
           fontFamily: 'inherit', color: '#24383c', boxSizing: 'border-box',
         }}
       />
-      <p style={NOTE}>기기에만 남아요. 비워 두어도 괜찮아요.</p>
+      <p style={NOTE}>기기에만 남아요. 비워 두어도 괜찮아요.</p>{saveError && <p role="alert">{saveError}</p>}
       <button type="button" style={PRIMARY} onClick={save}>남기기</button>
     </Shell>
   );
@@ -376,28 +351,40 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
 
-  useEffect(() => () => {
-    try { recorderRef.current?.stop(); } catch { /* 이미 멈춘 경우 */ }
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    if (url) URL.revokeObjectURL(url);
-  }, [url]);
+  const aliveRef = useRef(false);
+  const startingRef = useRef(false);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      if (recorderRef.current) recorderRef.current.onstop = null;
+      try { recorderRef.current?.stop(); } catch { /* Already stopped. */ }
+      streamRef.current?.getTracks().forEach(track => track.stop());
+    };
+  }, []);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
   const start = async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!aliveRef.current) { stream.getTracks().forEach(track => track.stop()); return; }
       streamRef.current = stream;
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (event) => { if (event.data.size) chunksRef.current.push(event.data); };
       recorder.onstop = () => {
         stream.getTracks().forEach((track) => track.stop());
+        if (!aliveRef.current) return;
         setUrl(URL.createObjectURL(new Blob(chunksRef.current, { type: recorder.mimeType })));
         setState('ready');
       };
       recorder.start();
       recorderRef.current = recorder;
       setState('recording');
-    } catch { setState('blocked'); }
+    } catch { if (aliveRef.current) setState('blocked'); }
+    finally { startingRef.current = false; }
   };
 
   const stop = () => { try { recorderRef.current?.stop(); } catch { setState('blocked'); } };
@@ -478,9 +465,9 @@ export function StepMission({ kind, mission, onDone, onClose }) {
 }
 
 // ── 창 고르기 ─────────────────────────────────────────────────
-export function MissionVerify({ kind, mission, onDone, onClose }) {
+export function MissionVerify({ userId, kind, mission, onDone, onClose }) {
   if (!mission) return null;
-  const props = { kind, mission, onDone, onClose };
+  const props = { userId, kind, mission, onDone, onClose };
   switch (mission.verify) {
     case 'capture':
     case 'photoOrCapture': return <ShotMission {...props} />;

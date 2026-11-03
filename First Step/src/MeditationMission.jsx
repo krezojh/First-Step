@@ -1,19 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import Dialog from './components/Dialog.jsx';
+import MissionSaveContext from './components/MissionSaveContext.js';
 import { createMeditationTimer } from '../shared/meditationTimer.js';
 import { resourceThemeStyle } from '../shared/resourceThemes.js';
 
 export default function MeditationMission({ onClose, onComplete }) {
-  const dialogRef = useRef(null);
+  const saveError = useContext(MissionSaveContext);
   const timerRef = useRef(null);
   if (!timerRef.current) timerRef.current = createMeditationTimer();
   const awardedRef = useRef(false);
   const [clock, setClock] = useState(() => timerRef.current.snapshot());
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
 
   useEffect(() => {
     if (clock.phase !== 'running') return;
@@ -29,7 +25,7 @@ export default function MeditationMission({ onClose, onComplete }) {
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const finishEarly = event => {
-      if (event.key !== '1' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || !dialogRef.current?.open) return;
+      if (event.key !== '1' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || !document.querySelector('.meditation-dialog[open]')) return;
       if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       event.preventDefault();
       setClock(timerRef.current.finish());
@@ -42,7 +38,7 @@ export default function MeditationMission({ onClose, onComplete }) {
   const label = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const complete = clock.phase === 'complete';
   return (
-    <dialog ref={dialogRef} className="water-photo-dialog meditation-dialog" style={resourceThemeStyle('air')} aria-labelledby="meditation-title" onCancel={onClose}>
+    <Dialog title="1분 명상" onClose={onClose} showHeading={false} labelledBy="meditation-title" className="water-photo-dialog meditation-dialog" style={resourceThemeStyle('air')}>
       <header className="water-photo-header">
         <span>꽃에게 줄 공기</span>
         <button type="button" aria-label="명상 타이머 닫기" onClick={onClose}>×</button>
@@ -61,13 +57,14 @@ export default function MeditationMission({ onClose, onComplete }) {
       {complete ? <button type="button" className="water-photo-primary" onClick={() => {
           if (awardedRef.current) return;
           awardedRef.current = true;
-          onComplete();
+          if (onComplete() === false) awardedRef.current = false;
         }}>공기 모으기</button>
         : clock.phase === 'running'
           ? <button type="button" className="water-photo-primary" onClick={() => setClock(timerRef.current.pause())}>잠시 멈추기</button>
           : <button type="button" className="water-photo-primary" onClick={() => setClock(timerRef.current.start())}>{clock.phase === 'paused' ? '이어하기' : '1분 시작하기'}</button>}
+      {saveError && <p role="alert">{saveError}</p>}
       {import.meta.env.DEV && !complete && <p className="water-photo-privacy">개발 모드 · 1 키로 타이머 완료</p>}
       {!complete && <button type="button" className="water-photo-later" onClick={onClose}>나중에 할게요</button>}
-    </dialog>
+    </Dialog>
   );
 }

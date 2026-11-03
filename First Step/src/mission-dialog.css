@@ -1,0 +1,14 @@
+.mission-verify-dialog { width: calc(100% - 40px); max-width: 380px; max-height: 86dvh; overflow-y: auto; border-radius: 24px; padding: 22px 20px; background: #fffdf8; border: 1px solid var(--resource-line, #e4e2d8); }
+.mission-verify-dialog[open] { display: grid; gap: 12px; }
+.mission-verify-dialog::backdrop { background: #1b2a2daa; backdrop-filter: blur(6px); }
+.mission-verify-dialog h2, .mission-verify-dialog p { margin: 0; }
+.mission-save-error { position: fixed; z-index: 100; bottom: 90px; left: 20px; right: 20px; max-width: 400px; margin: auto; padding: 12px; background: #fff1df; color: #694b2a; border-radius: 12px; }
+.fs-growth ol { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.fs-large-text .app-shell .care-page-head h1 { font-size: 30px; }
+.fs-large-text .app-shell .mission-label, .fs-large-text .app-shell .resource-name { font-size: 18px; }
+.fs-large-text .app-shell .mission-hint, .fs-large-text .app-shell .resource-amount { font-size: 16px; }
+.fs-large-text .mission-verify-dialog p, .fs-large-text .mission-verify-dialog button { font-size: 18px !important; }
+.fs-dialog details { margin-block: 16px; }
+.fs-dialog summary { cursor: pointer; font-weight: 700; }
+.fs-history-thumbnail { min-height: 80px; }
+.fs-history-photo-dialog .fs-text-button { width: auto; height: auto; font-size: 16px; }

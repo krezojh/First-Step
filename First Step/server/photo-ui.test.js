@@ -4,71 +4,34 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { RESOURCE_MISSIONS } from '../shared/missions.js';
+import { STAGES } from '../shared/gardenRules.js';
+import { emptyGarden } from '../shared/gardenState.js';
 
-test('capture missions expose upload only; original photo missions retain camera and upload', async () => {
+test('the actual MissionVerify screen gives photos a camera choice and captures upload only', async () => {
   const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
   try {
-    const { default: PhotoMission } = await server.ssrLoadModule('/src/PhotoMission.jsx');
-    for (const [missionId, title] of [['rain', '비 오는 날'], ['temperature', '오늘 기온 확인'], ['song', '노래 듣기']]) {
-      const html = renderToStaticMarkup(React.createElement(PhotoMission, { missionId }));
-      assert.ok(html.includes(title));
-      assert.ok(html.includes('캡처 이미지 업로드'));
-      assert.ok(!html.includes('사진 촬영'));
-      assert.ok(!html.includes('capture='));
-      assert.equal((html.match(/type="file"/g) || []).length, 1);
-    }
-    for (const missionId of ['drink', 'brush', 'curtain', 'lamp']) {
-      const html = renderToStaticMarkup(React.createElement(PhotoMission, { missionId }));
-      assert.ok(html.includes('사진 촬영'));
-      assert.ok(html.includes('사진 업로드'));
-      assert.ok(html.includes('capture="environment"'));
-      assert.equal((html.match(/type="file"/g) || []).length, 2);
+    const { MissionVerify } = await server.ssrLoadModule('/src/VerifyMissions.jsx');
+    for (const kind of ['water', 'sun', 'air']) {
+      for (const id of ['drink', 'brush', 'curtain', 'lamp', 'rain', 'temperature', 'song']) {
+        const mission = RESOURCE_MISSIONS[kind].items.find(row => row.id === id); if (!mission) continue;
+        const html = renderToStaticMarkup(React.createElement(MissionVerify, { userId: 'alice', kind, mission, onClose() {}, onDone() {} }));
+        assert.ok(html.includes('<dialog')); assert.ok(html.includes(mission.label));
+        assert.equal(html.includes('capture="environment"'), mission.verify !== 'capture');
+        assert.equal((html.match(/type="file"/g) || []).length, mission.verify === 'capture' ? 1 : 2);
+      }
     }
   } finally { await server.close(); }
 });
 
-test('mission tab lists real AI missions and separates today completions', async () => {
+test('actual garden mission screen uses six shared stages and filters unavailable environments', async () => {
   const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
   try {
-    const { Missions } = await server.ssrLoadModule('/src/TabApp.jsx');
-    const history = { records: [] };
-    const available = renderToStaticMarkup(React.createElement(Missions, { history, onStartMission() {} }));
-    assert.ok(available.includes('물 마시기'));
-    assert.ok(available.includes('노래 듣기'));
-    assert.ok(available.includes('AI 사진 인증'));
-    assert.ok(!available.includes('내 꽃의 색을 찾아보세요'));
-
-    const completed = renderToStaticMarkup(React.createElement(Missions, {
-      history: { records: [{ missionId: 'drink', method: 'photo', completedAt: new Date().toISOString() }] },
-      onStartMission() {},
-    }));
-    assert.ok(completed.includes('오늘 완료'));
-  } finally { await server.close(); }
-});
-
-test('mission tab removes a window mission when the onboarding survey says there is no window', async () => {
-  const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
-  try {
-    const { Missions } = await server.ssrLoadModule('/src/TabApp.jsx');
-    const html = renderToStaticMarkup(React.createElement(Missions, {
-      history: { records: [] },
-      unavailableEnvironment: ['window'],
-      onStartMission() {},
-    }));
-    assert.ok(!html.includes('커튼 열기'));
-    assert.ok(html.includes('전등 켜기'));
-  } finally { await server.close(); }
-});
-
-test('capture completion still counts as completed after preserving its actual method', async () => {
-  const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
-  try {
-    const { Missions } = await server.ssrLoadModule('/src/TabApp.jsx');
-    const html = renderToStaticMarkup(React.createElement(Missions, {
-      history: { records: [{ id: 'capture', missionId: 'curtain', method: 'capture', completedAt: new Date().toISOString() }] },
-      onStartMission() {},
-    }));
-    assert.ok(!html.includes('커튼 열기'));
-    assert.ok(html.includes('전등 켜기'));
+    const { default: App } = await server.ssrLoadModule('/src/App.jsx');
+    assert.equal(STAGES.length, 6); assert.equal(STAGES[5], '만개');
+    for (const stage of [0, 2, 5]) {
+      const html = renderToStaticMarkup(React.createElement(App, { view: 'missions', currentHour: 12, flower: 'crocus', initialGarden: { ...emptyGarden(), stage, growthStartedAt: stage ? Date.now() : null }, unavailableEnvironment: ['window'] }));
+      assert.ok(html.includes(STAGES[stage])); assert.ok(!html.includes('커튼 열기')); assert.ok(!html.includes('창문 열기')); assert.ok(!html.includes('창밖 보기'));
+    }
   } finally { await server.close(); }
 });

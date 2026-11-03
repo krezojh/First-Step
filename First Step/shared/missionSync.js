@@ -30,7 +30,7 @@ export function createMissionRepository(client) {
 // Account IndexedDB is the durable retry queue, including after a page reload.
 export async function reconcileMissionRecords({ userId, local, remote, save }) {
   const known = new Set(remote.map(record => record.id));
-  const missing = local.filter(record => !known.has(record.id));
+  const missing = local.filter(record => !record.gardenManaged && !known.has(record.id));
   const results = await Promise.allSettled(missing.map(record => save(userId, record)));
   return { records: mergeMissionRecords(remote, local),
     pending: missing.filter((_, index) => results[index].status === 'rejected') };

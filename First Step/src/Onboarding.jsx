@@ -1,36 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ENVIRONMENT_IDS, TERM_IDS } from '../shared/onboardingState.js';
 import './onboarding.css';
-
-const TERMS = [
-  {
-    id: 'service',
-    label: '서비스 이용약관',
-    title: '서비스 이용약관',
-    paragraphs: [
-      'First Step 이용에 필요한 기본 권리와 책임, 서비스 이용 기준을 안내하는 문서입니다.',
-      '서비스 제공 주체, 계정 정책, 이용 제한, 책임 범위 등 법률 검토가 필요한 세부 조항은 아직 확정되지 않았습니다. 정식 가입 전 확정된 전문으로 교체됩니다.',
-    ],
-  },
-  {
-    id: 'privacy',
-    label: '개인정보 수집·이용',
-    title: '개인정보 수집·이용 안내',
-    paragraphs: [
-      '회원가입과 서비스 제공에 필요한 개인정보의 항목, 이용 목적, 보유 기간을 안내하는 문서입니다.',
-      '수집 항목과 보유 기간, 파기 방법, 처리 위탁 여부는 아직 확정되지 않았습니다. 실제 정보를 받기 전에 확정된 내용을 별도로 고지하고 동의를 받습니다.',
-    ],
-  },
-  {
-    id: 'ai',
-    label: 'AI 사진 분석',
-    title: 'AI 사진 분석 동의 안내',
-    paragraphs: [
-      '미션 인증을 위해 사용자가 직접 선택한 사진을 AI로 분석하는 기능에 관한 안내입니다.',
-      '사진의 전송 위치, 저장 여부와 기간, 처리 업체, 제3자 제공 또는 국외 이전 여부는 아직 확정되지 않았습니다. 해당 기준을 확정한 뒤 실제 분석 전에 명확히 안내합니다.',
-    ],
-  },
-];
+import { CONSENT_DOCUMENTS as TERMS, CONSENT_VERSION } from '../shared/consents.js';
 
 const ENVIRONMENT_OPTIONS = [
   { id: 'window', label: '바깥을 볼 수 있는 창문', symbol: '▱' },
@@ -62,9 +33,9 @@ function TermDialog({ term, onClose }) {
   return <dialog ref={ref} className="onboarding-dialog" aria-labelledby="term-dialog-title" onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="onboarding-dialog-head"><div><span>전문 보기</span><h2 id="term-dialog-title">{term.title}</h2></div><button type="button" aria-label="닫기" onClick={onClose}>×</button></div>
     <div className="onboarding-dialog-body">
-      <p className="onboarding-draft-badge">정책 검토 중</p>
+      <p className="onboarding-draft-badge">문서 버전 {CONSENT_VERSION}</p>
       {term.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
-      <p className="onboarding-dialog-note">이 문구는 확정된 법률 전문이 아닌 화면 흐름 확인용 안내입니다.</p>
+      <p className="onboarding-dialog-note">문의: rezonance@kaist.ac.kr</p>
     </div>
     <button className="onboarding-primary" type="button" onClick={onClose}>확인했어요</button>
   </dialog>;
@@ -94,7 +65,7 @@ export function TermsScreen({ terms, onChange, onContinue, onBack }) {
       </div>)}
     </section>
 
-    <p className="onboarding-policy-note">정식 약관과 개인정보·AI 처리 기준은 확정 후 이 화면에 반영됩니다.</p>
+    <p className="onboarding-policy-note">문서 버전 {CONSENT_VERSION} · 변경된 필수 문서는 다시 확인을 요청해요.</p>
     <div className="onboarding-actions"><button className="onboarding-primary" type="button" disabled={!allChecked} onClick={onContinue}>동의하고 계속하기</button></div>
     {openTerm && <TermDialog term={openTerm} onClose={() => setOpenTerm(null)} />}
   </main>;

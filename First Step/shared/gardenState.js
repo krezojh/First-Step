@@ -1,11 +1,12 @@
+import { missionPayload } from './missionSync.js';
 import { createMissionRecordId } from './missionHistory.js';
 import { growthStorageKey } from './userFlower.js';
 
 export const GARDEN_KINDS = ['water', 'sun', 'air', 'soil'];
 // Existing representative images and elapsed-time schedules: first sprout is
 // immediate; later stages take three hours, with twelve hours for full bloom.
-export const STAGE_FRAME = [0, 2, 5, 8, 11, 13];
-export const GROWTH_HOURS = [0, 3, 3, 3, 12];
+import { STAGE_FRAME, GROWTH_HOURS } from './gardenRules.js';
+export { STAGE_FRAME, GROWTH_HOURS } from './gardenRules.js';
 const mapKinds = fn => Object.fromEntries(GARDEN_KINDS.map(kind => [kind, fn(kind)]));
 export const gardenStorageKey = userId => `first-step:garden:v1:${userId}`;
 export const emptyGarden = () => ({
@@ -70,6 +71,7 @@ export function createGardenRepository(client) {
       if (!userId || !validGarden(pending.state)) throw new Error('Invalid garden save');
       const { data, error } = await client.rpc('save_user_garden', {
         p_user_id: userId, p_expected_revision: pending.revision, p_mutation_id: pending.id, p_state: pending.state,
+        p_completions: (pending.completions || []).map(record => missionPayload(userId, record)),
       });
       if (error?.code === '40001') throw conflict();
       if (error) throw error;
@@ -89,17 +91,22 @@ export function createGardenSync({ userId, repository, storage, onChange = () =>
   let closed = false;
   let ready = false;
   let error = null;
-  const emit = (restore = false) => { if (!closed) onChange({ state: cache?.state, ready, error, conflict: blocked, restore }); };
+  const emit = (restore = false) => { if (!closed) onChange({ state: cache?.state, ready, error, conflict: blocked, restore, completions: cache?.completions || [] }); };
   const persist = () => {
-    try { storage?.setItem(gardenStorageKey(userId), JSON.stringify(cache)); }
-    catch { error = new Error('Device storage unavailable'); }
+    try {
+      if (!storage) throw new Error('Device storage unavailable');
+      storage.setItem(gardenStorageKey(userId), JSON.stringify(cache)); return true;
+    } catch { error = new Error('Device storage unavailable'); return false; }
   };
-  const pendingFor = state => ({ id: createMissionRecordId(), revision: cache.revision, state: structuredClone(state) });
+  const pendingFor = state => ({ id: createMissionRecordId(), revision: cache.revision, state: structuredClone(state), completions: structuredClone(cache.completions || []) });
   function readCache() {
     try {
       const value = JSON.parse(storage?.getItem(gardenStorageKey(userId)));
       const p = value?.pending;
-      return value?.userId === userId && Number.isSafeInteger(value.revision) && value.revision >= 0 && validGarden(value.state)
+      const validRecords = records => !records || (Array.isArray(records) && records.length <= 128 && records.every(record => {
+        try { missionPayload(userId, record); return typeof record.id === 'string' && typeof record.completedAt === 'string' && !record.photo && !record.note && !record.audio; } catch { return false; }
+      }));
+      return validRecords(value?.completions) && validRecords(p?.completions) && value?.userId === userId && Number.isSafeInteger(value.revision) && value.revision >= 0 && validGarden(value.state)
         && (!p || (typeof p.id === 'string' && p.id.length > 0 && p.id.length <= 128 && p.revision === value.revision && validGarden(p.state))) ? value : null;
     } catch { return null; }
   }
@@ -113,7 +120,9 @@ export function createGardenSync({ userId, repository, storage, onChange = () =>
           const saved = await repository.save(userId, sending);
           if (closed) return;
           cache.revision = saved.revision;
-          cache.pending = same(cache.state, sending.state) ? null : pendingFor(cache.state);
+          const sentIds = new Set((sending.completions || []).map(record => record.id));
+          cache.completions = (cache.completions || []).filter(record => !sentIds.has(record.id));
+          cache.pending = same(cache.state, sending.state) && !cache.completions.length ? null : pendingFor(cache.state);
           error = null;
           persist();
           emit();
@@ -140,7 +149,9 @@ export function createGardenSync({ userId, repository, storage, onChange = () =>
             if (remote?.mutation_id === cache.pending.id) {
               const sent = cache.pending.state;
               cache.revision = remote.revision;
-              cache.pending = same(cache.state, sent) ? null : pendingFor(cache.state);
+              const sentIds = new Set((cache.pending.completions || []).map(record => record.id));
+              cache.completions = (cache.completions || []).filter(record => !sentIds.has(record.id));
+              cache.pending = same(cache.state, sent) && !cache.completions.length ? null : pendingFor(cache.state);
             } else if ((remote?.revision ?? 0) !== cache.revision) {
               blocked = true;
               error = conflict();
@@ -166,6 +177,21 @@ export function createGardenSync({ userId, repository, storage, onChange = () =>
       // An unsent snapshot may be replaced; a request with an uncertain response may not.
       if (!cache.pending) cache.pending = pendingFor(cache.state);
       persist();
+    },
+    complete(state, record) {
+      if (closed || blocked || !ready || !validGarden(state)) throw new Error('정원 저장을 먼저 확인해 주세요.');
+      const payload = missionPayload(userId, record);
+      const metadata = { id: payload.id, missionId: payload.mission_id, kind: payload.kind, title: payload.title,
+        method: payload.method, completedAt: payload.completed_at, gardenManaged: true };
+      if ((cache.completions || []).some(row => row.id === record.id)) return;
+      if ((cache.completions || []).length >= 128) throw new Error('저장할 미션이 많아요. 연결한 뒤 다시 시도해 주세요.');
+      const previous = structuredClone(cache);
+      cache.state = structuredClone(state);
+      cache.completions = [...(cache.completions || []), metadata];
+      if (!cache.pending) cache.pending = pendingFor(state);
+      // One storage write contains BOTH the reward and its completion record.
+      if (!persist()) { cache = previous; emit(); throw new Error('기기에 저장하지 못했어요. 저장공간을 확인한 뒤 다시 눌러주세요.'); }
+      emit();
     },
     flush,
     async refresh({ acceptRemote = false } = {}) {
