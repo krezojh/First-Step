@@ -4,14 +4,14 @@ After the existing signup, email verification, and environment survey, a user wi
 
 ## Local color analysis
 
-- Central **40% of width and 40% of height**, i.e. 16% of image area. The preview rectangle matches this region, including portrait/landscape images. Crop before sampling; longest crop side is at most 160 pixels. Nearest-neighbor sampling avoids blending different hues into a false third color.
+- Central **60% of width and 60% of height**, i.e. 36% of image area. The preview rectangle uses the same `COLOR_RULES.centerFraction` as analysis, including portrait/landscape images. Crop before sampling; longest crop side is at most 160 pixels. Nearest-neighbor sampling avoids blending different hues into a false third color.
 - RGB → HSV per pixel. Ignore alpha < 250, saturation < 0.30, and value < 0.18.
-- Red: hue 340–360 or 0–20 → `anemone` (아네모네).
-- Green: hue 80–160 → `daisy` (데이지, existing `bellis` image frames).
-- Blue: hue 200–260 → `crocus` (크로커스).
-- Other saturated hues remain in the histogram denominator, so yellow/orange/cyan/purple cannot inflate RGB dominance.
-- Require ≥64 visible samples, ≥50% opaque coverage, ≥20% usable chromatic pixels, ≥60% dominant hue, and ≥25 percentage points above the runner-up (including `other`). All conditions must hold. Confidence is the minimum quality metric, not a calibrated probability.
-- Low color coverage, unsupported hues, or ambiguous mixtures show gentle recapture guidance. Invalid/corrupt/empty/over-20MB files cannot grant a seed. Supported formats: JPEG, PNG, WebP.
+- Red family: hue [300, 360) or [0, 60), including orange, pink and magenta → `anemone` (아네모네).
+- Green family: hue [60, 180), including yellow and lime → `daisy` (데이지, existing `bellis` image frames).
+- Blue family: hue [180, 300), including cyan and violet → `crocus` (크로커스).
+- Every usable hue belongs to one family. Boundary ties are deterministic: yellow (60°) is green, cyan (180°) is blue, magenta (300°) is red. This is a seed-discovery grouping; the original three color keys and flower mappings remain unchanged.
+- Require ≥64 visible samples, ≥50% opaque coverage, ≥20% usable chromatic pixels, ≥60% dominant family, and ≥25 percentage points above the runner-up. All conditions must hold. Confidence is the minimum quality metric, not a calibrated probability.
+- Low color coverage or ambiguous mixtures between families show gentle recapture guidance. Invalid/corrupt/empty/over-20MB files cannot grant a seed. Supported formats: JPEG, PNG, WebP.
 
 The capture input uses the same `capture="environment"` pattern as existing photo missions. On a supported mobile browser it requests the rear camera; desktop browsers may offer a file picker ([MDN capture reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/capture)). Cropping uses the source-rectangle form of [Canvas drawImage](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/drawImage). A cancelled picker leaves the previous analysis intact. No color photo is passed into the AI mission endpoint, mission history, IndexedDB, localStorage, or Supabase. Blob URLs are revoked on replacement, failure, and unmount. The operating system camera may retain a photo according to its own settings.
 
@@ -25,6 +25,6 @@ Before authentication replaces local onboarding data, the old global flower and 
 
 ## Verification
 
-Run `npm test`, `npm run build`, and `npm run lint`. New tests cover HSV mapping, ROI, low saturation/darkness, unsupported colors, mixtures, malformed input, account isolation, legacy migration, save errors, and repository payloads.
+Run `npm test`, `npm run build`, and `npm run lint`. Tests cover original and extended hue mapping, family boundaries, the larger ROI, low saturation/darkness, mixtures, malformed input, account isolation, legacy migration, save errors, and repository payloads.
 
 `scripts/verify-first-flower.cjs` exercises the real UI, Canvas analysis, Supabase client/repository, and garden in headless Chromium with an isolated mocked database. Set `PLAYWRIGHT_MODULE` to a Playwright test module path and optionally `CHROME_PATH` to a Chromium executable, then run `node scripts/verify-first-flower.cjs`. Output is written under the OS temporary directory; `FLOWER_VERIFY_OUTPUT` can override it. This test does not contact the real Supabase project. Live database migration/RLS and physical-device camera permission/orientation still need deployment/device verification.

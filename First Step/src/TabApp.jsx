@@ -221,7 +221,7 @@ function FlowerOptions({ currentFlower, onPick, disabled = false, showColors = f
         onClick={onPick ? () => onPick(item.id) : undefined}>
         {FLOWER_ART[item.id]}
         <strong>{item.name}</strong>
-        {showColors && Object.entries(COLOR_FLOWERS).filter(([, flower]) => flower.id === item.id).map(([color, flower]) => <span key={color} className={`fs-flower-color fs-flower-color-${color}`}><span aria-hidden="true" />{flower.label}</span>)}
+        {showColors && Object.entries(COLOR_FLOWERS).filter(([, flower]) => flower.id === item.id).map(([color, flower]) => <span key={color} className={`fs-flower-color fs-flower-color-${color}`}><span aria-hidden="true" />{flower.rangeLabel}</span>)}
         {currentFlower === item.id && <span className="fs-flower-current">현재 꽃</span>}
       </Card>
     ))}

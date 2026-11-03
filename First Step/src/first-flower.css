@@ -6,8 +6,8 @@
 .fs-flower-guide .fs-flower-card:active { transform: none; }
 .fs-flower-guide .fs-flower-card svg { max-width: 58px; }
 .fs-flower-guide .fs-flower-card strong { font-size: 14px; }
-.fs-flower-color { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--fs-muted); }
-.fs-flower-color > span { width: 10px; height: 10px; border-radius: 50%; }
+.fs-flower-color { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; text-align: center; color: var(--fs-muted); }
+.fs-flower-color > span { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .fs-flower-color-red > span { background: #cf4357; }
 .fs-flower-color-green > span { background: #4e8c5b; }
 .fs-flower-color-blue > span { background: #456fc0; }
@@ -16,7 +16,7 @@
 .fs-color-placeholder > span { font-size: 56px; }
 .fs-color-photo { position: relative; width: fit-content; max-width: 100%; margin: auto; }
 .fs-color-photo img { display: block; max-width: 100%; max-height: 260px; width: auto; height: auto; }
-.fs-color-roi { position: absolute; top: 30%; left: 30%; width: 40%; height: 40%; border: 2px solid white; box-sizing: border-box; border-radius: 5px; box-shadow: 0 0 0 1px #0006; }
+.fs-color-roi { position: absolute; top: 50%; left: 50%; width: var(--fs-color-region); height: var(--fs-color-region); transform: translate(-50%, -50%); border: 2px solid white; box-sizing: border-box; border-radius: 5px; box-shadow: 0 0 0 1px #0006; }
 .fs-color-guide, .fs-color-privacy { color: var(--fs-muted); font-size: 13px; line-height: 1.6; margin: 10px 4px; word-break: keep-all; }
 .fs-color-status { min-height: 52px; margin: 10px 4px; font-size: 16px; line-height: 1.6; word-break: keep-all; }
 .fs-color-status:empty { min-height: 0; margin: 0; }
