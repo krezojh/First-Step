@@ -7,12 +7,13 @@ import ResourceIcon from './ResourceIcon.jsx';
 import { createMissionRecord } from '../shared/missionHistory.js';
 import { RESOURCE_THEMES } from '../shared/resourceThemes.js';
 import { emptyGarden, frameAt, GROWTH_HOURS, STAGE_FRAME } from '../shared/gardenState.js';
-import gardenBackground from '../public/gardenc.png';
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
   (typeof process !== 'undefined' && process.env && process.env.PUBLIC_URL) ||
   '/';
+
+const gardenBackground = `${BASE_URL}gardenc.png`;
 
 const getRandom = (min, max) => Math.random() * (max - min) + min;
 
@@ -1625,6 +1626,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
         {/* 1. [물 뱃지] */}
         <div className="resource-cell" data-charging={chargingResource === 'water' || isWaterFilling} data-given={supplyDone('water') && !supplyLocked('water')} data-rewarded={rewardedResource === 'water'} data-rank={roleOf('water')} data-locked={supplyLocked('water')}
           style={{ order: orderOf('water'), '--reward-accent': RESOURCE_THEMES.water.accent }}>
+        <div className="resource-vessel">
         <motion.button
           className="resource-badge" type="button"
           aria-label={`물 ${Math.round(waterExp)}%, ${badgeStatus('water')}`}
@@ -1678,6 +1680,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
             />
           </svg>
         </motion.button>
+        </div>
         <span className="resource-name">물</span>
         <span className="resource-amount">{badgeAmount('water')}</span>
         </div>
@@ -1685,6 +1688,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
         {/* 2. [햇빛 뱃지] */}
         <div className="resource-cell" data-charging={chargingResource === 'sun' || isSunFilling} data-given={supplyDone('sun') && !supplyLocked('sun')} data-rewarded={rewardedResource === 'sun'} data-rank={roleOf('sun')} data-locked={supplyLocked('sun')}
           style={{ order: orderOf('sun'), '--reward-accent': RESOURCE_THEMES.sun.accent }}>
+        <div className="resource-vessel">
         <motion.button
           className="resource-badge" type="button"
           aria-label={`햇빛 ${Math.round(sunExp)}%, ${badgeStatus('sun')}`}
@@ -1743,6 +1747,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
             <path d="m19.07 4.93-1.41 1.41" />
           </svg>
         </motion.button>
+        </div>
         <span className="resource-name">햇빛</span>
         <span className="resource-amount">{badgeAmount('sun')}</span>
         </div>
@@ -1750,6 +1755,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
         {/* 3. [바람 뱃지] */}
         <div className="resource-cell" data-charging={chargingResource === 'air' || isAirFilling} data-given={supplyDone('air') && !supplyLocked('air')} data-rewarded={rewardedResource === 'air'} data-rank={roleOf('air')} data-locked={supplyLocked('air')}
           style={{ order: orderOf('air'), '--reward-accent': RESOURCE_THEMES.air.accent }}>
+        <div className="resource-vessel">
         <motion.button
           className="resource-badge" type="button"
           aria-label={`공기 ${Math.round(lifeExp)}%, ${badgeStatus('air')}`}
@@ -1799,6 +1805,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
             <path d="M12.6 19.4A2 2 0 1 0 14 16H2" />
           </svg>
         </motion.button>
+        </div>
         <span className="resource-name">공기</span>
         <span className="resource-amount">{badgeAmount('air')}</span>
         </div>
@@ -1806,6 +1813,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
         {/* 4. [흙 뱃지] */}
         <div className="resource-cell" data-charging={chargingResource === 'soil' || isSoilFilling} data-given={supplyDone('soil') && !supplyLocked('soil')} data-rewarded={rewardedResource === 'soil'} data-rank={roleOf('soil')} data-locked={supplyLocked('soil')}
           style={{ order: orderOf('soil'), '--reward-accent': RESOURCE_THEMES.soil.accent }}>
+        <div className="resource-vessel">
         <motion.button
           className="resource-badge" type="button"
           aria-label={`흙 ${Math.round(soilExp)}%, ${badgeStatus('soil')}`}
@@ -1854,6 +1862,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
             <path d="M12 13c0-3-2-5-5-5 0 3 2 5 5 5z" />
           </svg>
         </motion.button>
+        </div>
         <span className="resource-name">흙</span>
         <span className="resource-amount">{badgeAmount('soil')}</span>
         </div>
