@@ -4,4 +4,3 @@ node_modules/
 dist/
 .vite/
 *.local
-public/audio/forest-whisper-theme.ogg

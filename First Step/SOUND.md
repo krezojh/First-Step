@@ -5,21 +5,20 @@
 - BGM: **Forest Whisper Theme** by Cleyton Kauffman (OpenGameArt, **CC0**).
 - 출처: https://opengameart.org/content/forest-whisper-theme
 - 원본: https://opengameart.org/sites/default/files/forest_whisper_theme.zip
-- 앱은 `public/audio/forest-whisper-theme.ogg`를 반복 재생한다. 원본 ZIP에서 OGG만 추출한다. 기존 음악을 재편집하거나 재배포하지 않는다.
+- 앱은 저장소에 포함된 `public/audio/forest-whisper-theme.ogg`를 반복 재생한다. 원본 ZIP의 OGG를 수정 없이 포함하며, 출처와 라이선스는 `public/audio/README.md`에 기록한다.
 - 버튼·물·공기·흙·햇빛·성장 효과음은 현재 웹 오디오로 생성하는 **임시 사운드 디자인**이다. 외부 효과음 파일을 가져온 것은 아니다. 별도 저작권 자산 없이 동작한다.
 
 ## 설치 및 실행
 
-`npm run dev`와 `npm run build` 전에 음원을 다운로드한다. 네트워크 오류가 있더라도 빌드 자체는 진행하며, 음악 파일이 없으면 BGM만 재생되지 않는다. **출시 빌드에서는 파일 설치 여부를 별도로 확인할 것**.
+음원이 Git에 포함되어 있으므로 저장소를 내려받으면 함께 제공된다. 실행·빌드 중 외부 음원 서버에 접속하거나 별도로 다운로드하지 않는다.
 
 ```bash
 cd "First Step"
 npm ci
-npm run sound:install
 npm run dev
 ```
 
-다운로드받은 음악 파일은 Git에 포함하지 않는다. **오프라인 패키지 또는 APK를 제작하려면 다운로드가 완료된 상태에서 빌드해야 한다.** `dist/audio/forest-whisper-theme.ogg` 포함 여부를 확인한다.
+`npm run build` 시 Vite가 음원을 `dist/audio/forest-whisper-theme.ogg`로 복사한다. 오프라인 패키지나 APK에도 이 파일을 함께 포함한다.
 
 ## 사용자 경험
 
@@ -32,7 +31,7 @@ npm run dev
 
 ## 최종 QA
 
-1. `npm run sound:install` 성공 및 음원 파일의 OGG 헤더 확인.
+1. `public/audio/forest-whisper-theme.ogg`와 빌드의 `dist/audio/forest-whisper-theme.ogg`가 같은 파일인지 확인.
 2. `npm run build`, `npm test`, `npm run lint` 수행.
 3. Android Chrome과 데스크톱에서 설정 on/off, 탭 전환, 화면 잠금, 새로고침 확인.
 4. 물·햇빛·공기·흙별 인증 보상과 공급 시 각각의 효과음을 확인.
