@@ -1,3 +1,4 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -9,13 +10,16 @@ import { MISSION_METHODS, missionPayload } from '../shared/missionSync.js';
 const alice = '10000000-0000-4000-8000-000000000001';
 const bob = '10000000-0000-4000-8000-000000000002';
 const noFlower = '10000000-0000-4000-8000-000000000003';
+const deploymentSqlDirectory = process.env.FIRST_STEP_SQL_DIR;
+const deploymentFiles = ['01_atomic_mission_rewards.sql', '02_consent_and_retention.sql', '03_photo_quota.sql'];
+const deploymentCheck = { skip: deploymentSqlDirectory ? false : '별도 SQL 검사: FIRST_STEP_SQL_DIR에 전달받은 SQL 폴더를 지정하세요.' };
 const sqlFile = name => readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), 'utf8');
 
 test('migrations run in PostgreSQL: verification routes, owner isolation, retries, CAS and cascade', async t => {
   const db = new PGlite();
   try {
     // Minimal Supabase auth contract; all application tables/functions/policies
-    // below come from the real migration files, not test copies.
+    // below come from tracked baseline migrations and, when supplied, external deployment SQL.
     await db.exec(`create role anon; create role authenticated; create role service_role;
       create schema auth; create table auth.users(id uuid primary key);
       create function auth.uid() returns uuid language sql stable as
@@ -28,9 +32,9 @@ test('migrations run in PostgreSQL: verification routes, owner isolation, retrie
     await db.query(`insert into public.mission_completions(id,user_id,mission_id,kind,title,method,completed_at)
       values('existing', $1, 'brush', 'water', 'Existing photo', 'photo', now())`, [alice]);
     await db.exec(await sqlFile('202610280002_garden_and_mission_methods'));
-    await db.exec(await sqlFile('202611030001_atomic_mission_rewards'));
-    await db.exec(await sqlFile('202611030002_consent_and_retention'));
-    await db.exec(await sqlFile('202611030003_photo_quota'));
+    if (deploymentSqlDirectory) {
+      for (const file of deploymentFiles) await db.exec(await readFile(path.join(deploymentSqlDirectory, file), 'utf8'));
+    }
     const asUser = async (id, fn) => {
       await db.exec('set role authenticated');
       await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
@@ -110,7 +114,7 @@ test('migrations run in PostgreSQL: verification routes, owner isolation, retrie
       });
     });
 
-    await t.test('garden reward and completion insert commit together, retries deduplicate and CAS failure rolls both back', async () => {
+    await t.test('garden reward and completion insert commit together, retries deduplicate and CAS failure rolls both back', deploymentCheck, async () => {
       await asUser(alice, async () => {
         const entry = missionPayload(alice, { id: 'atomic', missionId: 'drink', kind: 'water', title: 'Water', method: 'photo', completedAt: new Date().toISOString() });
         const rpc = (revision, id, state, rows) => db.query('select * from public.save_user_garden($1,$2,$3,$4::jsonb,$5::jsonb)', [alice,revision,id,JSON.stringify(state),JSON.stringify(rows)]);
@@ -123,7 +127,7 @@ test('migrations run in PostgreSQL: verification routes, owner isolation, retrie
         await assert.rejects(rpc(3, 'private', state, [{ ...entry, photo: 'private' }]), { code: '42501' });
       });
     });
-    await t.test('paid-photo quota is owner-scoped, requires current consents and survives new callers', async () => {
+    await t.test('paid-photo quota is owner-scoped, requires current consents and survives new callers', deploymentCheck, async () => {
       await asUser(alice, async () => {
         await assert.rejects(db.query('select public.reserve_photo_verification()'), { code: '42501' });
         for (const type of ['service','privacy','ai']) await db.query("insert into public.user_consents values($1,$2,'2026-11-03',now())", [alice,type]);
@@ -134,7 +138,7 @@ test('migrations run in PostgreSQL: verification routes, owner isolation, retrie
       await db.exec("update public.photo_verification_usage set minute_started_at=now()-interval '2 minutes', day_count=100");
       await asUser(alice, async () => assert.equal((await db.query('select public.reserve_photo_verification() as allowed')).rows[0].allowed, false));
     });
-    await t.test('withdrawal archives for six months, removes active account and is inaccessible to users', async () => {
+    await t.test('withdrawal archives for six months, removes active account and is inaccessible to users', deploymentCheck, async () => {
       await asUser(alice, async () => {
         await assert.rejects(db.query('select * from private.withdrawn_accounts'), { code: '42501' });
         await assert.rejects(db.query('select public.archive_and_delete_account($1)', [alice]), { code: '42501' });

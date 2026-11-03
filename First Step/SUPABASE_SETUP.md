@@ -1,4 +1,4 @@
-> Current deployment: also apply migrations 202611030001–202611030003 and the retention schedule before deploying the updated app. See [deployment instructions](docs/DEPLOYMENT.md). Consent versions now come from shared/consents.js; VITE_CONSENT_VERSION is no longer used.
+> Current deployment: also apply the separately supplied SQL files 01–04 before deploying the updated app. These additional SQL files are intentionally not stored in main. See [deployment instructions](docs/DEPLOYMENT.md). Consent versions now come from shared/consents.js; VITE_CONSENT_VERSION is no longer used.
 
 # Supabase setup
 

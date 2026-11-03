@@ -16,6 +16,8 @@ Node.js 24 이상에서 이 폴더를 열고 npm ci를 실행한 다음 .env.exa
 
 Windows의 설치된 Chrome은 FIRST_STEP_BROWSER_CHANNEL=chrome으로 선택합니다. 테스트는 실제 계정·AI 서비스를 사용하지 않습니다.
 
+추가 SQL까지 검사하려면 FIRST_STEP_SQL_DIR을 별도로 전달받은 SQL 폴더 경로로 지정하고 npm test를 실행합니다. 미지정 시 기존 DB 검사는 유지하고 추가 SQL 검사 3개는 건너뛴 사실을 표시합니다.
+
 ## 화면
 
 - 꽃: 모은 자원을 선택해 공급합니다. 물은 꽃을 누르거나 드래그하는 동안 공급됩니다.
@@ -45,7 +47,7 @@ Windows의 설치된 Chrome은 FIRST_STEP_BROWSER_CHANNEL=chrome으로 선택합
 
 ## 배포
 
-기존 DB 변경에 이어 202611030001~202611030003을 적용한 다음 앱과 API를 배포합니다. [배포·운영 안내](docs/DEPLOYMENT.md), [저장 구조](PERSISTENCE.md), [약관 확인사항](docs/POLICIES.md)을 참고하세요. 코드 수정만으로 실제 Supabase 설정은 변경되지 않습니다.
+기존 DB 변경에 이어 별도로 전달받은 추가 SQL 3개를 적용한 다음 앱과 API를 배포합니다. 추가 SQL과 파기 예약 SQL은 저장소에 포함하지 않습니다. [배포·운영 안내](docs/DEPLOYMENT.md), [저장 구조](PERSISTENCE.md), [약관 확인사항](docs/POLICIES.md)을 참고하세요. 코드 수정만으로 실제 Supabase 설정은 변경되지 않습니다.
 
 별도 API 서버는 npm run start:api로 실행합니다. 모바일 앱·정적 웹에서는 VITE_API_BASE_URL을 해당 HTTPS 서버 주소로 지정합니다. Vite 개발 서버와 preview에도 같은 API가 연결됩니다.
 

@@ -30,6 +30,6 @@ Verified withdrawal requests can be archived for six months using the admin-only
 
 ## Verification
 
-npm test covers state validation, real IndexedDB upgrade and pagination, retry durability, SQL transaction rollback, ownership, quotas, six-month retention and consent-version changes. npm run test:browser mounts the current App/TabApp/MissionVerify, exercises offline completion, reload, focus trapping, full bloom labels and responsive geometry. Tests use mock transport and PGlite, never real users or paid AI.
+npm test covers state validation, real IndexedDB upgrade and pagination, retry durability, baseline SQL ownership checks and consent-version changes. Set FIRST_STEP_SQL_DIR to the separately supplied SQL folder to additionally verify atomic reward transactions, quotas and six-month retention; otherwise these three deployment SQL checks are explicitly skipped. npm run test:browser mounts the current App/TabApp/MissionVerify, exercises offline completion, reload, focus trapping, full bloom labels and responsive geometry. Tests use mock transport and PGlite, never real users or paid AI.
 
 The earlier implementation report is kept in [the archive](docs/archive/PERSISTENCE-20261028.md).
