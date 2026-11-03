@@ -379,7 +379,7 @@ const calculateWeight = (currentHour, centerHour, range) => {
   return 0.5 * (1 + Math.cos((Math.PI * dist) / range));
 };
 
-export default function App({ view = 'flower', flower = 'crocus', initialGarden, onGardenChange, children, onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRequest, onMissionRequestHandled, unavailableEnvironment = [] }) {
+export default function App({ view = 'flower', flower = 'crocus', initialGarden, onGardenChange, children, onStageChange, currentHour, onOpenSettings, onMissionComplete, missionRequest, onMissionRequestHandled, unavailableEnvironment = [], onPlaySound }) {
   const [restored] = useState(() => initialGarden ?? emptyGarden());
   const resourceMissions = useMemo(() => {
     const blocked = new Set(unavailableEnvironment);
@@ -392,6 +392,11 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
   const [growthStartedAt, setGrowthStartedAt] = useState(restored.growthStartedAt);
   const [advanceAt, setAdvanceAt] = useState(restored.advanceAt);
   useEffect(() => { onStageChange?.(stage); }, [stage, onStageChange]);
+  const previousStageRef = useRef(stage);
+  useEffect(() => {
+    if (stage > previousStageRef.current) onPlaySound?.('growth');
+    previousStageRef.current = stage;
+  }, [stage, onPlaySound]);
 
   // [햇빛]
   const [sunExp, setSunExp] = useState(restored.resources.sun);
@@ -489,6 +494,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
       pending.current += share;
     }
     setRewardedResource(kind);
+    onPlaySound?.(kind);
     missionFill[kind].setFilling(true);
   };
 
@@ -747,6 +753,7 @@ export default function App({ view = 'flower', flower = 'crocus', initialGarden,
 
   const handleBadgeClick = (kind) => {
     const { active, setActive, exp, onPause } = resourceControl[kind];
+    if (active || (!supplyLocked(kind) && !isGrowing && !supplyDone(kind) && (supplying[kind] && exp > 0 || exp >= 99))) onPlaySound?.(kind);
     if (active) { setActive(false); onPause?.(); }
     // 이번 단계에 아직 필요 없는 요소도 미션은 열린다. 그릇에 모아 두었다가 다음 단계에 준다
     else if (supplyLocked(kind)) setOpenMission((open) => (open === kind ? null : kind));
