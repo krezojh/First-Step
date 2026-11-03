@@ -9,7 +9,10 @@
     "lint": "oxlint",
     "test": "node --test --test-concurrency=1",
     "test:browser": "node scripts/check-garden-browser.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "predev": "node scripts/install-sounds.mjs --optional",
+    "prebuild": "node scripts/install-sounds.mjs --optional",
+    "sound:install": "node scripts/install-sounds.mjs"
   },
   "dependencies": {
     "@fontsource/nunito": "^5.3.0",
