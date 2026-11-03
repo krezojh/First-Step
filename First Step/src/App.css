@@ -13,24 +13,6 @@
   overflow-y: auto;
   isolation: isolate;
 }
-.settings-toggle {
-  position: absolute;
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  right: calc(16px + env(safe-area-inset-right, 0px));
-  z-index: 30;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid #dadfd2;
-  background: #fdfbf5e6;
-  backdrop-filter: blur(10px);
-  border-radius: 50%;
-  width: 44px;
-  height: 44px;
-  color: #50614a;
-  box-shadow: 0 2px 10px #12231c1a;
-}
-.settings-toggle:hover { background: #fdfbf5; }
 .garden-settings { flex: none; padding: 0 24px 14px; font-size: 13px; display: grid; gap: 10px; }
 .garden-settings p { font-size: 12px; line-height: 1.6; color: #67725f; }
 .time-toggle { display: flex; align-items: center; gap: 8px; min-height: 32px; }
@@ -38,14 +20,14 @@
 .time-slider { display: grid; gap: 4px; }
 .time-slider input { width: 100%; min-height: 32px; accent-color: #567447; }
 .garden-scene { position: relative; flex: 1; min-height: 240px; overflow: hidden; touch-action: none; user-select: none; background: #172c2b; }
-.stage-label { position: absolute; top: calc(18px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 15; padding: 8px 15px; border-radius: 30px; color: #f6f8ed; background: #192f328c; backdrop-filter: blur(10px); font-size: 12px; }
+.stage-label { position: absolute; top: calc(32px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 15; padding: 8px 15px; border-radius: 30px; color: #f6f8ed; background: #192f328c; backdrop-filter: blur(10px); font-size: 12px; }
 .garden-message { position: absolute; bottom: 16px; left: 12px; right: 12px; text-align: center; z-index: 15; color: #fff; text-shadow: 0 1px 6px #12231c; font-size: 13px; pointer-events: none; }
 /* 뱃지 층은 DOM에서 한 자리에만 있고, 탭에 따라 위치와 크기만 바뀐다.
    그래야 캔버스가 다시 마운트되지 않아 햇빛·공기 모션이 두 탭에서 똑같이 이어진다 */
 .badge-layer { flex: none; }
 
 /* 꽃 탭 — 정원 위에 작은 띠로 떠 있다 */
-.app-shell[data-view="flower"] .badge-layer { position: absolute; top: calc(54px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 18; padding: 9px 13px; border-radius: 999px; background: #192f3240; backdrop-filter: blur(10px); }
+.app-shell[data-view="flower"] .badge-layer { position: absolute; top: calc(86px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 18; padding: 9px 13px; border-radius: 999px; background: #192f3240; backdrop-filter: blur(10px); }
 .app-shell[data-view="flower"] .resource-grid { flex-wrap: nowrap; gap: 12px; }
 .app-shell[data-view="flower"] .resource-cell { width: 56px; gap: 0; }
 .app-shell[data-view="flower"] .resource-name,

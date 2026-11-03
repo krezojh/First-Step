@@ -2,10 +2,13 @@ import { createMissionRecordId } from './missionHistory.js';
 import { growthStorageKey } from './userFlower.js';
 
 export const GARDEN_KINDS = ['water', 'sun', 'air', 'soil'];
-// Existing representative images and elapsed-time schedules: first sprout is
-// immediate; later stages take three hours, with twelve hours for full bloom.
+// Representative images and elapsed-time schedules. Every image takes two hours at
+// every stage, including the first sprout and the final bloom. Two hours is long
+// enough that growth is discovered between visits rather than watched, and short
+// enough that no stage locks supply into the following day. Sleep schedules are not
+// assumed, so nothing is timed to a clock hour.
 export const STAGE_FRAME = [0, 2, 5, 8, 11, 13];
-export const GROWTH_HOURS = [0, 3, 3, 3, 12];
+export const GROWTH_HOURS = [4, 6, 6, 6, 4];
 const mapKinds = fn => Object.fromEntries(GARDEN_KINDS.map(kind => [kind, fn(kind)]));
 export const gardenStorageKey = userId => `first-step:garden:v1:${userId}`;
 export const emptyGarden = () => ({

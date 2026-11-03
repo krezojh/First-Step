@@ -237,7 +237,6 @@ function UserTabApp({ userId, unavailableEnvironment = [], onSignOut }) {
   const startMission = missionId => {
     setMissionRequest({ missionId, token: `${missionId}-${Date.now()}` });
   };
-  const openEnvironment = () => { setProfilePanel('environment'); setTab('me'); };
   useEffect(() => {
     if (!useRealTime) return;
     const updateTime = () => {
@@ -275,7 +274,7 @@ function UserTabApp({ userId, unavailableEnvironment = [], onSignOut }) {
     {userFlower.error && <p className="fs-flower-sync" role="status">{userFlower.error}<button type="button" onClick={userFlower.retry}>다시 연결</button></p>}
     {garden.error && <p className="fs-flower-sync" role="status">{garden.conflict ? '다른 화면에서 정원이 변경됐어요. 이 기기의 미전송 상태는 복구용으로 보관하고 서버의 최신 정원을 불러옵니다.' : '정원을 서버에 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'}<button type="button" onClick={garden.retry}>{garden.conflict ? '최신 정원 불러오기' : '다시 연결'}</button></p>}
     <div className="fs-content" ref={pageRef} inert={garden.conflict}>
-      <Activity mode={tab === 'flower' || tab === 'missions' ? 'visible' : 'hidden'}><div className="fs-garden" data-view={tab}><App key={garden.generation} view={tab === 'missions' ? 'missions' : 'flower'} flower={flower} initialGarden={garden.state} onGardenChange={garden.update} missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenSettings={openEnvironment} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
+      <Activity mode={tab === 'flower' || tab === 'missions' ? 'visible' : 'hidden'}><div className="fs-garden" data-view={tab}><App key={garden.generation} view={tab === 'missions' ? 'missions' : 'flower'} flower={flower} initialGarden={garden.state} onGardenChange={garden.update} missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenMissions={() => navigate('missions')} unavailableEnvironment={unavailableEnvironment} /></div></Activity>
       {tab !== 'flower' && (tab !== 'missions' || SHOW_LEGACY_MISSION_LIST) && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'missions' && <Missions history={history} onStartMission={startMission} unavailableEnvironment={unavailableEnvironment} />}
         {tab === 'journal' && <Journal startedAt={startedAt} days={days} stage={stage} history={history} />}
