@@ -1,0 +1,7 @@
+project_id = "first-step"
+
+[functions.first-step-api]
+enabled = true
+# The handler validates the user's JWT via auth.getUser and checks current consents.
+# Public health/config and CORS preflights must also reach the handler.
+verify_jwt = false

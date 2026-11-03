@@ -19,6 +19,10 @@ jobs:
           cache: npm
           cache-dependency-path: First Step/package-lock.json
       - run: npm ci
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/first-step-api/index.ts
       - run: npm run lint
       - run: npm test
       - run: npm run build
