@@ -1,8 +1,8 @@
 import { isSupabaseConfigured, supabase } from './supabaseClient.js';
 import { createMissionRepository } from '../shared/missionSync.js';
 
-export const CONSENT_DOCUMENT_TYPES = ['service', 'privacy', 'ai'];
-export const CONSENT_VERSION = import.meta.env.VITE_CONSENT_VERSION?.trim() || null;
+import { CONSENT_VERSION, consentPayloads } from '../shared/consents.js';
+export { CONSENT_VERSION, CONSENT_DOCUMENT_TYPES } from '../shared/consents.js';
 export const PROFILE_ONBOARDING_VERSION = 2;
 
 const redirectUrl = () => {
@@ -95,17 +95,15 @@ export async function saveProfile(userId, { displayName, environment, completedA
   if (error) throw error;
 }
 
-export async function saveConsents(userId, acceptedAt) {
-  if (!CONSENT_VERSION) return { skipped: true };
-  const rows = CONSENT_DOCUMENT_TYPES.map(documentType => ({
-    user_id: userId,
-    document_type: documentType,
-    document_version: CONSENT_VERSION,
-    accepted_at: acceptedAt,
-  }));
-  const { error } = await requireSupabase().from('user_consents').upsert(rows);
+export async function saveConsents(userId, state) {
+  const rows = consentPayloads(userId, state);
+  const { error } = await requireSupabase().from('user_consents').upsert(rows, { onConflict: 'user_id,document_type,document_version', ignoreDuplicates: true });
   if (error) throw error;
-  return { skipped: false };
+}
+export async function loadConsents(userId) {
+  const { data, error } = await requireSupabase().from('user_consents').select('document_type,document_version,accepted_at').eq('user_id', userId).eq('document_version', CONSENT_VERSION);
+  if (error) throw error;
+  return data || [];
 }
 
 export async function loadMissionRecords(userId) {

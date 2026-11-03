@@ -50,7 +50,7 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
       URL.revokeObjectURL = url => { window.revokedPhotoUrls.push(url); revoke(url); };
     });
     const page = await context.newPage();
-    const errors = [], requests = [], records = new Map();
+    const errors = [], requests = [], records = new Map(), gardens = new Map();
     let failSave = false, failLoad = false;
     page.on('pageerror', error => errors.push(error.message));
     await context.route('**/*', async route => {
@@ -63,6 +63,20 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
       requests.push({ path: url.pathname, method, payload });
       const reply = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data) });
       const userId = await page.evaluate(() => localStorage.getItem('test-user')) || users[0];
+      if (url.pathname.endsWith('/user_gardens')) {
+        expect(url.searchParams.get('user_id')).toBe(`eq.${userId}`);
+        return reply(gardens.get(userId) || null);
+      }
+      if (url.pathname.endsWith('/rpc/save_user_garden')) {
+        expect(payload.p_user_id).toBe(userId);
+        const previous = gardens.get(userId);
+        if (previous?.mutation_id === payload.p_mutation_id) return reply([previous]);
+        expect(payload.p_expected_revision).toBe(previous?.revision || 0);
+        const garden = { user_id: userId, revision: (previous?.revision || 0) + 1,
+          mutation_id: payload.p_mutation_id, state: payload.p_state };
+        gardens.set(userId, garden);
+        return reply([garden]);
+      }
       if (url.pathname.endsWith('/rpc/claim_first_flower')) {
         if (failSave) { failSave = false; return reply({ message: 'Temporary save failure' }, 503); }
         if (!records.has(userId)) records.set(userId, {
@@ -94,10 +108,21 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
         const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
         const ctx = canvas.getContext('2d'); ctx.fillStyle = fill; ctx.fillRect(0, 0, width, height);
         if (fill === 'mixed') { ctx.fillStyle = '#e02030'; ctx.fillRect(0, 0, width / 2, height); ctx.fillStyle = '#20c040'; ctx.fillRect(width / 2, 0, width / 2, height); }
-        if (centerFill) { ctx.fillStyle = centerFill; ctx.fillRect(width * 0.3, height * 0.3, width * 0.4, height * 0.4); }
+        if (fill === 'expanded-band') {
+          ctx.fillStyle = '#2040e0'; ctx.fillRect(0, 0, width, height);
+          ctx.fillStyle = '#e02030'; ctx.fillRect(width * 0.36, height * 0.3, width * 0.28, height * 0.4);
+        }
+        if (centerFill) { ctx.fillStyle = centerFill; ctx.fillRect(width * 0.2, height * 0.2, width * 0.6, height * 0.6); }
         return canvas.toDataURL('image/png').split(',')[1];
       }, { fill, width, height, centerFill });
       await page.getByLabel('색 찾기 사진').setInputFiles({ name: 'color.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+      await expect(page.locator('.fs-color-roi')).toBeVisible();
+      const photo = await page.locator('.fs-color-photo').boundingBox();
+      const roi = await page.locator('.fs-color-roi').boundingBox();
+      expect(Math.abs(roi.width / photo.width - 0.6)).toBeLessThan(0.01);
+      expect(Math.abs(roi.height / photo.height - 0.6)).toBeLessThan(0.01);
+      expect(Math.abs(roi.x - photo.x - photo.width * 0.2)).toBeLessThan(1);
+      expect(Math.abs(roi.y - photo.y - photo.height * 0.2)).toBeLessThan(1);
     };
     const switchUser = async id => { await page.evaluate(id => window.switchFlowerUser(id), id); };
     await page.goto('http://127.0.0.1:5187/');
@@ -109,11 +134,20 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
       expect(await page.locator('.fs-first-flower').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const [fill, message] of [['#eeeeee', '흐리거나'], ['#ffff00', '찾지 못했어요'], ['mixed', '여러 색']]) {
+    for (const [fill, message] of [['#eeeeee', '흐리거나'], ['mixed', '여러 색']]) {
       await capture(fill);
       await expect(page.getByRole('status')).toContainText(message);
       await expect(page.getByRole('button', { name: /씨앗 받고/ })).toHaveCount(0);
     }
+    for (const [fill, flower] of [['#ff8c00', '아네모네'], ['#ff69b4', '아네모네'],
+      ['#dc00dc', '아네모네'], ['#ffff00', '데이지'], ['#80ff00', '데이지'],
+      ['#8000ff', '크로커스'], ['#00ffff', '크로커스']]) {
+      await capture(fill);
+      await expect(page.getByRole('status')).toContainText(`${flower} 씨앗`);
+      await expect(page.getByRole('button', { name: `${flower} 씨앗 받고 키우기` })).toBeVisible();
+    }
+    await capture('expanded-band');
+    await expect(page.getByRole('status')).toContainText('크로커스 씨앗');
     expect(records.size).toBe(0);
     // Corrupt images are rejected and release their temporary blob URL.
     await page.getByLabel('색 찾기 사진').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
@@ -139,12 +173,12 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
     await page.screenshot({ path: path.join(output, '03-seed-garden.png') });
     await page.keyboard.press('g');
     await expect(page.locator('.stage-label')).toContainText('새싹');
-    await expect(page.locator('img[src$="anemone2.png"]')).toHaveCount(1);
+    await expect(page.locator('img[src$="anemone2.webp"]')).toHaveCount(1);
     await page.evaluate(() => { window.originalGarden = document.querySelector('.garden-scene'); });
     await nav('나').click();
     await page.getByRole('button', { name: '꽃 바꾸기', exact: true }).click();
     await page.getByRole('button', { name: '데이지 고르기' }).click();
-    await expect(page.locator('img[src$="bellis2.png"]')).toHaveCount(1);
+    await expect(page.locator('img[src$="bellis2.webp"]')).toHaveCount(1);
     await expect(page.locator('.stage-label')).toContainText('새싹');
     expect(await page.evaluate(() => window.originalGarden === document.querySelector('.garden-scene'))).toBe(true);
     expect(records.get(users[0]).initial_flower_id).toBe('anemone');
@@ -195,13 +229,18 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
     expect(await page.evaluate(() => localStorage.getItem('first-step:flower'))).toBe('"crocus"');
     // Only metadata crosses the network or enters persistent browser storage.
     for (const request of requests.filter(r => r.method === 'POST')) {
-      expect(request.path).toMatch(/claim_first_flower$/);
-      expect(Object.keys(request.payload).sort()).toEqual(['p_color', 'p_legacy_acquired_at', 'p_legacy_flower_id']);
+      expect(request.path).toMatch(/(?:claim_first_flower|save_user_garden)$/);
+      if (request.path.endsWith('claim_first_flower')) {
+        expect(Object.keys(request.payload).sort()).toEqual(['p_color', 'p_legacy_acquired_at', 'p_legacy_flower_id']);
+      } else {
+        expect(Object.keys(request.payload).sort()).toEqual(['p_expected_revision', 'p_mutation_id', 'p_state', 'p_user_id']);
+        expect(JSON.stringify(request.payload)).not.toMatch(/data:image|blob:|color\.png/);
+      }
     }
     const persisted = await page.evaluate(() => JSON.stringify(localStorage));
     expect(persisted).not.toMatch(/data:image|blob:|color\.png/);
     expect(errors).toEqual([]);
-    const report = { passed: true, colors: Object.keys(mapping), roi: true, mixedAndUnsupportedRetry: true, corruptImage: true,
+    const report = { passed: true, colors: Object.keys(mapping), extendedHues: true, roi: 'central 60% per dimension', roiPreviewMatchesAnalysis: true, mixedAndLowColorRetry: true, corruptImage: true,
       saveFailureRetryWithoutRecapture: true, doubleClickSingleRequest: true, seedGarden: true, existingFlowerChangeAndGrowth: true,
       reload: true, offlineCache: true, failedLookupBlocksAcquisition: true, accountIsolation: true, noPhotoUploadOrPersistence: true,
       blobUrlsReleased: true, pickerCancellation: true, legacyMigration: true, widths: [320, 390, 412], browserErrors: errors, database: 'isolated mock; live SQL migration not executed' };

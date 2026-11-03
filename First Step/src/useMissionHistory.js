@@ -3,7 +3,7 @@ import { mergeMissionRecords, readMissionRecords, saveMissionRecord } from '../s
 import { reconcileMissionRecords } from '../shared/missionSync.js';
 import { loadMissionRecords, saveMissionRecordForUser } from './authService.js';
 
-export default function useMissionHistory(userId) {
+export default function useMissionHistory(userId, gardenCompletions = []) {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -12,12 +12,16 @@ export default function useMissionHistory(userId) {
   const active = useRef(false);
   const syncing = useRef(false);
 
+  useEffect(() => {
+    if (gardenCompletions.length) setRecords(current => mergeMissionRecords(gardenCompletions, current));
+  }, [gardenCompletions]);
+
   const synchronize = useCallback(async () => {
     if (!userId || syncing.current) return;
     syncing.current = true;
     try {
       const retried = await Promise.allSettled([...pending.current.values()].map(async record => {
-        await Promise.all([saveMissionRecord(record, userId), saveMissionRecordForUser(userId, record)]);
+        await Promise.all([saveMissionRecord(record, userId), (record.gardenManaged ? Promise.resolve() : saveMissionRecordForUser(userId, record))]);
         pending.current.delete(record.id);
       }));
       const results = await Promise.allSettled([readMissionRecords(userId), loadMissionRecords(userId)]);
@@ -42,6 +46,16 @@ export default function useMissionHistory(userId) {
   }, [userId]);
 
   useEffect(() => {
+    const clearPhotos = event => {
+      if (event.detail.userId !== userId) return;
+      const affected = record => !event.detail.id || record.id === event.detail.id;
+      setRecords(current => current.map(record => affected(record) ? { ...record, photo: null, hasPhoto: false } : record));
+      for (const [id, record] of pending.current) if (affected(record)) pending.current.set(id, { ...record, photo: null, hasPhoto: false });
+    };
+    window.addEventListener('first-step:photos-deleted', clearPhotos);
+    return () => window.removeEventListener('first-step:photos-deleted', clearPhotos);
+  }, [userId]);
+  useEffect(() => {
     active.current = true;
     void synchronize();
     const retry = () => { void synchronize(); };
@@ -58,8 +72,8 @@ export default function useMissionHistory(userId) {
     if (!userId) return;
     pending.current.set(record.id, record);
     setRecords(current => mergeMissionRecords(current, [record]));
-    void Promise.all([saveMissionRecord(record, userId), saveMissionRecordForUser(userId, record)])
-      .then(() => { pending.current.delete(record.id); })
+    void Promise.all([saveMissionRecord(record, userId), record.gardenManaged ? Promise.resolve() : saveMissionRecordForUser(userId, record)])
+      .then(() => { pending.current.delete(record.id); if (active.current) setRecords(current => current.map(row => row.id === record.id ? { ...row, photo: null, hasPhoto: Boolean(record.photo || row.hasPhoto) } : row)); })
       .catch(() => { if (active.current) setError(true); });
   }, [userId]);
   const retry = useCallback(() => { setRetrying(true); void synchronize(); }, [synchronize]);

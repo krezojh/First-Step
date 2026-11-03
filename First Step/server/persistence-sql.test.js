@@ -1,21 +1,26 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { RESOURCE_MISSIONS } from '../shared/missions.js';
 import { emptyGarden } from '../shared/gardenState.js';
 import { MISSION_METHODS, missionPayload } from '../shared/missionSync.js';
 
 const alice = '10000000-0000-4000-8000-000000000001';
 const bob = '10000000-0000-4000-8000-000000000002';
 const noFlower = '10000000-0000-4000-8000-000000000003';
+const deploymentSqlDirectory = process.env.FIRST_STEP_SQL_DIR;
+const deploymentFiles = ['01_atomic_mission_rewards.sql', '02_consent_and_retention.sql', '03_photo_quota.sql'];
+const deploymentCheck = { skip: deploymentSqlDirectory ? false : '별도 SQL 검사: FIRST_STEP_SQL_DIR에 전달받은 SQL 폴더를 지정하세요.' };
 const sqlFile = name => readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), 'utf8');
 
 test('migrations run in PostgreSQL: verification routes, owner isolation, retries, CAS and cascade', async t => {
   const db = new PGlite();
   try {
     // Minimal Supabase auth contract; all application tables/functions/policies
-    // below come from the real migration files, not test copies.
-    await db.exec(`create role anon; create role authenticated;
+    // below come from tracked baseline migrations and, when supplied, external deployment SQL.
+    await db.exec(`create role anon; create role authenticated; create role service_role;
       create schema auth; create table auth.users(id uuid primary key);
       create function auth.uid() returns uuid language sql stable as
         $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -27,6 +32,9 @@ test('migrations run in PostgreSQL: verification routes, owner isolation, retrie
     await db.query(`insert into public.mission_completions(id,user_id,mission_id,kind,title,method,completed_at)
       values('existing', $1, 'brush', 'water', 'Existing photo', 'photo', now())`, [alice]);
     await db.exec(await sqlFile('202610280002_garden_and_mission_methods'));
+    if (deploymentSqlDirectory) {
+      for (const file of deploymentFiles) await db.exec(await readFile(path.join(deploymentSqlDirectory, file), 'utf8'));
+    }
     const asUser = async (id, fn) => {
       await db.exec('set role authenticated');
       await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
@@ -38,8 +46,7 @@ test('migrations run in PostgreSQL: verification routes, owner isolation, retrie
     await asUser(bob, () => db.query("select * from public.claim_first_flower('blue')"));
 
     await t.test('every live app method is accepted and old records remain; unknown methods fail', async () => {
-      const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8');
-      const methods = [...new Set([...app.matchAll(/verify: '([^']+)'/g)].map(match => match[1]))];
+      const methods = [...new Set(Object.values(RESOURCE_MISSIONS).flatMap(group => group.items.map(item => item.verify)))];
       assert.ok(methods.length >= 9);
       methods.forEach(method => assert.ok(MISSION_METHODS.includes(method), method));
       await asUser(alice, async () => {
@@ -105,6 +112,44 @@ test('migrations run in PostgreSQL: verification routes, owner isolation, retrie
         }
         assert.equal(Number((await db.query('select revision from public.user_gardens')).rows[0].revision), 2);
       });
+    });
+
+    await t.test('garden reward and completion insert commit together, retries deduplicate and CAS failure rolls both back', deploymentCheck, async () => {
+      await asUser(alice, async () => {
+        const entry = missionPayload(alice, { id: 'atomic', missionId: 'drink', kind: 'water', title: 'Water', method: 'photo', completedAt: new Date().toISOString() });
+        const rpc = (revision, id, state, rows) => db.query('select * from public.save_user_garden($1,$2,$3,$4::jsonb,$5::jsonb)', [alice,revision,id,JSON.stringify(state),JSON.stringify(rows)]);
+        const state = emptyGarden(); state.resources.water = 100;
+        await assert.rejects(rpc(0, 'stale-with-record', state, [entry]), { code: '40001' });
+        assert.equal((await db.query("select * from public.mission_completions where id='atomic'")).rows.length, 0);
+        await rpc(2, 'atomic-reward', state, [entry]); await rpc(2, 'atomic-reward', state, [entry]);
+        assert.equal((await db.query("select * from public.mission_completions where id='atomic'")).rows.length, 1);
+        assert.equal((await db.query('select state from public.user_gardens')).rows[0].state.resources.water, 100);
+        await assert.rejects(rpc(3, 'private', state, [{ ...entry, photo: 'private' }]), { code: '42501' });
+      });
+    });
+    await t.test('paid-photo quota is owner-scoped, requires current consents and survives new callers', deploymentCheck, async () => {
+      await asUser(alice, async () => {
+        await assert.rejects(db.query('select public.reserve_photo_verification()'), { code: '42501' });
+        for (const type of ['service','privacy','ai']) await db.query("insert into public.user_consents values($1,$2,'2026-11-03',now())", [alice,type]);
+        for (let i=0; i<10; i++) assert.equal((await db.query('select public.reserve_photo_verification() as allowed')).rows[0].allowed, true);
+        assert.equal((await db.query('select public.reserve_photo_verification() as allowed')).rows[0].allowed, false);
+        await assert.rejects(db.query('update public.photo_verification_usage set day_count=0'), { code: '42501' });
+      });
+      await db.exec("update public.photo_verification_usage set minute_started_at=now()-interval '2 minutes', day_count=100");
+      await asUser(alice, async () => assert.equal((await db.query('select public.reserve_photo_verification() as allowed')).rows[0].allowed, false));
+    });
+    await t.test('withdrawal archives for six months, removes active account and is inaccessible to users', deploymentCheck, async () => {
+      await asUser(alice, async () => {
+        await assert.rejects(db.query('select * from private.withdrawn_accounts'), { code: '42501' });
+        await assert.rejects(db.query('select public.archive_and_delete_account($1)', [alice]), { code: '42501' });
+        await assert.rejects(db.query("update public.user_consents set accepted_at=now()"), { code: '42501' });
+      });
+      await db.query('select public.archive_and_delete_account($1)', [bob]);
+      assert.equal((await db.query('select * from auth.users where id=$1', [bob])).rows.length, 0);
+      assert.equal((await db.query("select expires_at = withdrawn_at + interval '6 months' as correct from private.withdrawn_accounts")).rows[0].correct, true);
+      assert.equal(Number((await db.query('select public.purge_expired_accounts() as removed')).rows[0].removed), 0);
+      await db.exec("update private.withdrawn_accounts set expires_at=now()-interval '1 second'");
+      assert.equal(Number((await db.query('select public.purge_expired_accounts() as removed')).rows[0].removed), 1);
     });
 
     await t.test('account deletion cascades to garden and mission metadata', async () => {

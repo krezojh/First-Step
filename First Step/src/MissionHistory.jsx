@@ -1,20 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import Dialog from './components/Dialog.jsx';
+import StoredPhoto from './components/StoredPhoto.jsx';
+import { deleteMissionPhoto } from '../shared/missionHistory.js';
 import ResourceIcon from './ResourceIcon.jsx';
 import { resourceThemeStyle } from '../shared/resourceThemes.js';
 
-function MemoryPhoto({ record, onClose }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    const previous = document.activeElement;
-    dialog.showModal();
-    return () => { dialog.close(); previous?.focus(); };
-  }, []);
-  return <dialog ref={ref} className="fs-dialog fs-history-photo-dialog" aria-labelledby="memory-photo-title" onCancel={onClose}>
-    <div className="fs-dialog-header"><h2 id="memory-photo-title">{record.title} 인증 사진</h2><button type="button" onClick={onClose} aria-label="인증 사진 닫기">×</button></div>
-    <img src={record.photo} alt={`${record.title} 완료 시 인증한 사진`} />
+function MemoryPhoto({ record, onClose, onDelete }) {
+  return <Dialog title={record.title + ' 인증 사진'} onClose={onClose} className="fs-history-photo-dialog">
+    <img src={record.photo} alt={record.title + ' 완료 시 인증한 사진'} />
     <time dateTime={record.completedAt}>{formatDetailTime(record.completedAt)}</time>
-  </dialog>;
+    <button type="button" className="fs-text-button" onClick={onDelete}>이 기기의 사진 삭제</button>
+  </Dialog>;
 }
 
 const formatTime = value => new Date(value).toLocaleTimeString('ko-KR', {
@@ -46,9 +42,12 @@ const dayLabel = (value, now) => {
   });
 };
 
-export default function MissionHistory({ records, loading, error, retrying, onRetry, now = new Date() }) {
+export default function MissionHistory({ userId, records, loading, error, retrying, onRetry, now = new Date() }) {
   const [selected, setSelected] = useState(null);
-  const groups = records.reduce((result, record) => {
+  const [deleted, setDeleted] = useState(new Set());
+  const [limit, setLimit] = useState(40);
+  const [photoError, setPhotoError] = useState('');
+  const groups = records.slice(0, limit).reduce((result, record) => {
     const key = dayKey(record.completedAt);
     const current = result[result.length - 1];
     if (current?.key === key) current.records.push(record);
@@ -57,7 +56,7 @@ export default function MissionHistory({ records, loading, error, retrying, onRe
   }, []);
   return <section className="fs-history" aria-labelledby="mission-history-title">
     <h2 id="mission-history-title">완료한 미션</h2>
-    <p className="fs-history-note">기록과 인증 사진은 이 기기에 보관돼요.</p>
+    <p className="fs-history-note">미션 정보는 계정에, 인증 사진은 이 기기에 보관돼요.</p>
     {error && <div className="fs-history-error" role="alert"><p>기록을 저장하거나 불러오지 못했어요. 새로고침하기 전에 다시 시도해 주세요.</p><button type="button" onClick={onRetry} disabled={retrying}>{retrying ? '저장 중…' : '다시 시도하기'}</button></div>}
     {loading && <p role="status">기록을 불러오고 있어요…</p>}
     {!loading && records.length === 0 && <p className="fs-history-empty">아직 완료한 미션이 없어요.<br />작은 미션을 마치면 이곳에 기억이 쌓여요.</p>}
@@ -65,9 +64,14 @@ export default function MissionHistory({ records, loading, error, retrying, onRe
       <h3 id={`history-day-${group.key}`}>{group.label}</h3>
       <ol className="fs-history-list">{group.records.map(record => <li key={record.id} className="fs-history-card" style={resourceThemeStyle(record.kind)}>
         <div className="fs-history-heading"><ResourceIcon kind={record.kind} /><div><h4>{record.title}</h4><time dateTime={record.completedAt}>{formatTime(record.completedAt)}</time></div></div>
-        {record.photo && <button type="button" className="fs-history-thumbnail" aria-label={`${record.title} 인증 사진 크게 보기`} onClick={() => setSelected(record)}><img src={record.photo} alt={`${record.title} 인증 사진`} loading="lazy" /><span>사진 크게 보기</span></button>}
+        {(record.photo || record.hasPhoto) && !deleted.has(record.id) && <StoredPhoto userId={userId} record={record} onOpen={setSelected} />}
       </li>)}</ol>
     </section>)}</div>
-    {selected && <MemoryPhoto record={selected} onClose={() => setSelected(null)} />}
+    {records.length > limit && <button type="button" className="fs-text-button" onClick={() => setLimit(value => value + 40)}>기록 더 보기</button>}
+    {photoError && <p role="alert">{photoError}</p>}
+    {selected && <MemoryPhoto record={selected} onClose={() => setSelected(null)} onDelete={async () => {
+      try { await deleteMissionPhoto(userId, selected.id); window.dispatchEvent(new CustomEvent('first-step:photos-deleted', { detail: { userId, id: selected.id } })); setDeleted(current => new Set([...current, selected.id])); setSelected(null); }
+      catch { setPhotoError('사진을 지우지 못했어요. 다시 시도해 주세요.'); }
+    }} />}
   </section>;
 }

@@ -22,13 +22,21 @@ test('HSV primary colors map to the existing flower asset IDs; both ends of red 
   assert.equal(hueColor(1), 'red');
 });
 
-test('only central 40% of each dimension contributes, including non-square photos', () => {
+test('central 60% of each dimension contributes, including non-square photos', () => {
+  assert.deepEqual(centerRect(100, 100), { x: 20, y: 20, width: 60, height: 60 });
   for (const [w, h] of [[100, 100], [180, 80], [81, 181]]) {
     const roi = centerRect(w, h);
     const result = classifyFlowerColor(image((x, y) => x >= roi.x && x < roi.x + roi.width && y >= roi.y && y < roi.y + roi.height ? blue : red, w, h));
     assert.equal(result.color, 'blue');
     assert.equal(result.dominance, 1);
   }
+});
+
+test('colors in the newly included central band influence the result', () => {
+  // The previous 40% crop was 70% red; the larger crop is about 69% blue.
+  const result = classifyFlowerColor(image((x, y) => x >= 36 && x < 64 && y >= 30 && y < 70 ? red : blue));
+  assert.equal(result.color, 'blue');
+  assert.equal(result.flowerId, 'crocus');
 });
 
 test('gray, white, black, low saturation, darkness, transparent, and tiny samples ask for a retry', () => {
@@ -38,24 +46,36 @@ test('gray, white, black, low saturation, darkness, transparent, and tiny sample
     assert.equal(result.flowerId, null);
   }
   assert.equal(classifyFlowerColor(image(() => red, 10, 10)).verdict, 'retry');
-  assert.equal(classifyFlowerColor(image(x => x < 33 ? red : [230, 230, 230, 255])).reason, 'too-little-color');
+  assert.equal(classifyFlowerColor(image(x => x < 30 ? red : [230, 230, 230, 255])).reason, 'too-little-color');
   assert.equal(classifyFlowerColor(image(x => x < 50 ? red : [230, 230, 230, 255])).color, 'red');
 });
 
-test('yellow, orange, purple, and cyan are not forced to the nearest RGB flower', () => {
-  for (const rgb of [[255, 255, 0, 255], [255, 140, 0, 255], [220, 0, 220, 255], [0, 255, 255, 255]]) {
-    assert.equal(classifyFlowerColor(image(() => rgb)).reason, 'unsupported-color');
+test('extended hues use the existing three flower families without gaps', () => {
+  for (const [rgb, color, flowerId] of [
+    [[255, 255, 0, 255], 'green', 'daisy'], [[128, 255, 0, 255], 'green', 'daisy'],
+    [[255, 140, 0, 255], 'red', 'anemone'], [[255, 105, 180, 255], 'red', 'anemone'],
+    [[220, 0, 220, 255], 'red', 'anemone'], [[128, 0, 255, 255], 'blue', 'crocus'],
+    [[0, 255, 255, 255], 'blue', 'crocus'],
+  ]) {
+    const result = classifyFlowerColor(image(() => rgb));
+    assert.equal(result.verdict, 'accepted');
+    assert.equal(result.color, color);
+    assert.equal(result.flowerId, flowerId);
   }
+  for (let hue = 0; hue < 360; hue += 0.5) assert.ok(['red', 'green', 'blue'].includes(hueColor(hue)));
+  for (const [hue, color] of [[59.999, 'red'], [60, 'green'], [179.999, 'green'],
+    [180, 'blue'], [299.999, 'blue'], [300, 'red'], [360, 'red']]) assert.equal(hueColor(hue), color);
 });
 
 test('distribution rejects equal RGB mixtures and a close runner-up; accepts a strong majority', () => {
   assert.equal(classifyFlowerColor(image(x => x < 50 ? red : green)).reason, 'mixed-colors');
   // In the ROI, 60% red / 40% green: dominance alone passes, confidence margin does not.
-  assert.equal(classifyFlowerColor(image(x => x < 54 ? red : green)).reason, 'mixed-colors');
-  assert.equal(classifyFlowerColor(image(x => x < 58 ? red : green)).color, 'red');
-  assert.equal(classifyFlowerColor(image(x => x < 45 ? red : [255, 255, 0, 255])).reason, 'unsupported-color');
-  // Strong unsupported hues stay in the denominator, rather than inflating target confidence.
-  assert.equal(classifyFlowerColor(image(x => x < 50 ? red : [255, 255, 0, 255])).verdict, 'retry');
+  assert.equal(classifyFlowerColor(image(x => x < 56 ? red : green)).reason, 'mixed-colors');
+  assert.equal(classifyFlowerColor(image(x => x < 62 ? red : green)).color, 'red');
+  assert.equal(classifyFlowerColor(image(x => x < 45 ? red : [255, 255, 0, 255])).reason, 'mixed-colors');
+  assert.equal(classifyFlowerColor(image(x => x < 50 ? red : [255, 255, 0, 255])).reason, 'mixed-colors');
+  // Different hues inside the same family should reinforce that family's result.
+  assert.equal(classifyFlowerColor(image(x => x < 50 ? red : [255, 140, 0, 255])).color, 'red');
 });
 
 test('malformed image buffers are rejected', () => {

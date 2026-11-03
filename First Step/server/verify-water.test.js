@@ -18,7 +18,7 @@ for (const [missionId, title, cue] of [
       assert.ok(body.messages[1].content[0].text.includes(title));
       return { ok: true, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: '{"verdict":"accepted"}' } }] }) };
     } }, async base => {
-      const res = await fetch(`${base}/api/verify-photo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image, missionId }) });
+      const res = await fetch(`${base}/api/verify-photo`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-session' }, body: JSON.stringify({ image, missionId }) });
       assert.equal(res.status, 200);
       assert.deepEqual(await res.json(), { verdict: 'accepted' });
     });
@@ -30,7 +30,7 @@ test('unsupported missions are rejected before an AI request', async () => {
   await assert.rejects(judgePhoto(image, 'unknown', settings), e => e.code === 'invalid_mission');
   await withServer(settings, async base => {
     for (const missionId of ['unknown', '__proto__', null]) {
-      const res = await fetch(`${base}/api/verify-photo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image, missionId }) });
+      const res = await fetch(`${base}/api/verify-photo`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-session' }, body: JSON.stringify({ image, missionId }) });
       assert.equal(res.status, 400);
     }
   });
@@ -92,7 +92,7 @@ test('service failures are distinguished without exposing raw responses', async 
     await assert.rejects(judgeWater(image, { apiKey: 'test-secret', fetchImpl: async () => ({ ok: false, status }) }), error => error.code === code);
   }
   await withServer({ apiKey: 'test-secret', fetchImpl: async () => ({ ok: false, status: 401 }) }, async base => {
-    const res = await fetch(`${base}/api/verify-water`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image }) });
+    const res = await fetch(`${base}/api/verify-water`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-session' }, body: JSON.stringify({ image }) });
     const text = await res.text();
     assert.equal(JSON.parse(text).code, 'authentication');
     assert.ok(!text.includes('test-secret'));
@@ -100,7 +100,7 @@ test('service failures are distinguished without exposing raw responses', async 
 });
 
 async function withServer(settings, run) {
-  const middleware = waterMiddleware(settings);
+  const middleware = waterMiddleware({ authenticate: async token => token === 'test-session' ? 'test-user' : null, ...settings });
   const server = createServer((req, res) => middleware(req, res, () => { res.writeHead(404); res.end(); }));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try { await run(`http://127.0.0.1:${server.address().port}`); }
@@ -114,7 +114,7 @@ test('HTTP endpoint handles missing key, invalid image, wrong origin, oversized 
   });
   let calls = 0;
   await withServer({ apiKey: 'test', fetchImpl: async () => { calls++; return response('accepted'); } }, async base => {
-    const post = (body, headers = {}) => fetch(`${base}/api/verify-water`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body });
+    const post = (body, headers = {}) => fetch(`${base}/api/verify-water`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-session', ...headers }, body });
     assert.equal((await post(JSON.stringify({ image: 'data:image/jpeg;base64,YWJjZA==' }))).status, 400);
     assert.equal((await post('invalid json')).status, 400);
     assert.equal((await post(JSON.stringify({ image }), { Origin: 'http://untrusted.example' })).status, 403);
@@ -124,4 +124,16 @@ test('HTTP endpoint handles missing key, invalid image, wrong origin, oversized 
     assert.deepEqual(await res.json(), { verdict: 'accepted' });
     assert.equal(calls, 1);
   });
+});
+
+test('HTTP photo API refuses missing or invalid sessions before spending AI calls', async () => {
+  let calls = 0;
+  await withServer({ apiKey: 'test', fetchImpl: async () => { calls++; return response('accepted'); } }, async base => {
+    for (const Authorization of [undefined, 'Bearer invalid']) {
+      const headers = { 'Content-Type': 'application/json', ...(Authorization ? { Authorization } : {}) };
+      const result = await fetch(base + '/api/verify-photo', { method: 'POST', headers, body: JSON.stringify({ image, missionId: 'drink' }) });
+      assert.equal(result.status, 401);
+    }
+  });
+  assert.equal(calls, 0);
 });

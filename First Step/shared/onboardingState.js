@@ -1,3 +1,4 @@
+import { currentConsentVersions, hasCurrentConsents } from './consents.js';
 export const ONBOARDING_STORAGE_KEY = 'first-step:onboarding:v1';
 export const ONBOARDING_VERSION = 2;
 
@@ -9,6 +10,8 @@ export const createOnboardingState = () => ({
   step: 'terms',
   terms: Object.fromEntries(TERM_IDS.map(id => [id, false])),
   termsAcceptedAt: null,
+  consentVersions: {},
+  consentsPending: false,
   pendingEmail: null,
   account: null,
   environment: null,
@@ -36,14 +39,16 @@ export function normalizeOnboardingState(value) {
   const pendingEmail = typeof value.pendingEmail === 'string' ? value.pendingEmail : null;
   const completedAt = typeof value.completedAt === 'string' ? value.completedAt : null;
 
-  const termsAccepted = TERM_IDS.every(id => terms[id]) && Boolean(termsAcceptedAt);
+  const consentVersions = value.consentVersions || {};
+  const consentsPending = value.consentsPending === true;
+  const termsAccepted = hasCurrentConsents({ terms, termsAcceptedAt, consentVersions });
   let step = 'terms';
   if (termsAccepted) step = 'account';
   if (termsAccepted && pendingEmail && !account) step = 'verify';
   if (termsAccepted && account) step = 'environment';
   if (termsAccepted && account && environment !== null && completedAt) step = 'complete';
 
-  return { version: ONBOARDING_VERSION, step, terms, termsAcceptedAt, pendingEmail, account, environment, completedAt };
+  return { version: ONBOARDING_VERSION, step, terms, termsAcceptedAt, consentVersions, consentsPending, pendingEmail, account, environment, completedAt };
 }
 
 export function getResumeStep(state) {
@@ -51,13 +56,13 @@ export function getResumeStep(state) {
 }
 
 export function setTerms(state, terms) {
-  return normalizeOnboardingState({ ...state, terms, termsAcceptedAt: null, completedAt: null, step: 'terms' });
+  return normalizeOnboardingState({ ...state, terms, termsAcceptedAt: null, consentVersions: {}, consentsPending: false, step: 'terms' });
 }
 
 export function acceptTerms(state, now = new Date()) {
   const normalized = normalizeOnboardingState(state);
   if (!TERM_IDS.every(id => normalized.terms[id])) return normalized;
-  return { ...normalized, step: 'account', termsAcceptedAt: now.toISOString() };
+  return { ...normalized, step: 'account', termsAcceptedAt: now.toISOString(), consentVersions: currentConsentVersions(), consentsPending: true };
 }
 
 export function authenticate(state, account, now = new Date()) {

@@ -43,5 +43,9 @@ export default function useGarden(userId, enabled) {
   }, [userId, enabled]);
   const update = useCallback(state => sync.current?.update(state), []);
   const retry = useCallback(() => sync.current?.refresh({ acceptRemote: true }), []);
-  return { ...snapshot, update, retry };
+  const complete = useCallback((state, record) => {
+    if (!sync.current) throw new Error('정원을 불러온 뒤 다시 시도해 주세요.');
+    sync.current.complete(state, record);
+  }, []);
+  return { ...snapshot, update, retry, complete };
 }

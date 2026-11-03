@@ -1,74 +1,35 @@
 # Garden and mission persistence
 
-Based on `main` commit `83585a3`.
+## Authoritative state
 
-## Deployment
+The account garden uses a versioned JSON state and optimistic revision checks. Existing stages 0–5 are preserved. Growth images use absolute timestamps. Server lookups must succeed, or an owner-validated local cache must exist, before the garden mounts. Unknown server progress is never replaced with a default seed.
 
-In Supabase SQL Editor run `supabase/migrations/202610280002_garden_and_mission_methods.sql` once, after migrations 1–3. It runs in one transaction. Deploy the new client after the SQL succeeds. The old tables and existing completion rows remain intact. The new table is initialized lazily when an account with an acquired flower opens its garden.
+## Atomic mission completion
 
-This task does not execute SQL against a live Supabase project. No database credentials are needed for the included tests. Keep `.env.local` and API keys out of commits; existing ignore rules cover these files.
+The garden controller first writes the new reward state and its metadata-only completion record in ONE account-scoped localStorage entry. If that write fails, the UI does not grant the reward and leaves the mission open for retry. The queue contains no photo, note or audio. The garden RPC inserts the completion metadata and updates the garden in ONE PostgreSQL transaction. A revision conflict rolls both back. Retries reuse the mutation ID, and newly completed missions remain queued behind any in-flight request.
 
-## Saved state and restoration
+IndexedDB stores photos separately and may fail independently if the device is full. A photo save failure is shown in the journal; the completion metadata remains recoverable from the garden queue or account server. Managed completion records are not independently replayed to the mission table. Legacy records still use the old reconciliation route.
 
-`user_gardens` stores one row per account: growth stage, supply counts, in-progress supply flags, remaining water/sun/air/soil balances, the current vessel's completed mission IDs, absolute growth start time, and the 700 ms stage-transition deadline. Required supply gauges continue to use the existing species/stage tables. Changing species does not reset this row or the acquisition metadata.
+## Offline and conflicts
 
-The garden mounts after a successful server restore or an owner-validated device cache restore. A failed lookup with no cache shows a retry screen; it never writes a default seed over unknown server progress. Owner-bound legacy growth timers are imported only when the server confirms that no garden row exists. The device-wide, unowned timer is not adopted. Values that older versions never stored (including already lost supply counts and balances) cannot be reconstructed. All-time/today mission history is deliberately not replayed as rewards, since those rewards may already have been spent.
+Local state is retained across refresh and login. Network saves are serialized and run every two seconds, on reconnect and visibility changes. Reload resumes pending writes. Account switching unmounts prior state; foreign owner IDs are rejected by the server.
 
-Growth images are calculated from the stored absolute timestamp, using the existing immediate/3-hour/12-hour schedules. Completed timers remain saved so returning later cannot revert to a seed. A partially used vessel restores its remaining balance and can be resumed by the existing supply control. Active pointer input does not automatically restart after login. Rewards still moving through a filling animation are included in the durable balance; reloading settles the outstanding reward once.
+Concurrent offline edits are not added together because that can recreate spent resources. A stale revision is blocked. Explicitly accepting the server winner stores the losing queue in an account-scoped conflict backup; it is not automatically replayed. This deliberately does not promise automatic merging of two devices.
 
-## Synchronization and conflicts
+## Photos and notes
 
-The current account's local outbox is written after committed simulation updates and on page hiding. Server saves run every two seconds and on visibility/connection events. Requests are serialized; uncertain responses reuse the original mutation ID. Edits made during a save remain queued behind that request. Reloading resumes pending writes. Switching accounts unmounts all old garden/photo/history state; late responses cannot update the new account.
+IndexedDB version 2 moves existing data-URL photos into Blob storage in the same upgrade transaction. Completion metadata has a hasPhoto flag and no image payload. Failed upgrades roll back rather than deleting the original rows. The page API orders by completion time and ID; the UI shows 40 records at a time. Only visible or nearby photos are read and their object URLs are released when the view closes.
 
-The RPC derives its owner from `auth.uid()`, rejects a mismatched expected account (including delayed requests after switching logins), locks the owner's flower row, and compares the expected revision before applying a snapshot. Authenticated clients have SELECT permission on their own garden through RLS, and no direct INSERT/UPDATE/DELETE grants. Anonymous callers cannot execute the RPC. Deleting an account cascades to its flower, garden, and mission metadata.
+Users can delete an individual photo or clear the current account's device photos and notes. Records and spent resources remain. New notes and in-progress bracket missions are account-scoped. Unowned notes from old releases are not assigned to whichever account logs in next; deleting all browser/app data removes those legacy keys.
 
-Concurrent offline snapshots cannot safely be merged by adding balances or choosing their maximum: that could recreate spent resources. If another device has already changed the server revision, the stale snapshot is blocked. The existing status area offers **최신 정원 불러오기**; selecting it keeps the losing outbox under `first-step:garden:v1:<userId>:conflict` in device storage, then restores the server winner. This recovery copy is diagnostic data and is not automatically replayed. A clean device refreshes newer server progress on focus/visibility. Simultaneous offline edits are not automatically combined.
+## Consents and retention
 
-If browser storage is unavailable, the app reports a save error and still attempts server persistence. Closing while both device storage and the network are unavailable cannot be made durable.
+The app stores the version actually accepted, checks the server's current versions after authentication and requests reacceptance when required. Existing acceptance rows cannot be updated by authenticated clients. See [policy operations](docs/POLICIES.md).
 
-## Mission completion records
-
-The database and app accept `photo`, `timer`, `manual`, `capture`, `photoOrCapture`, `beforeAfter`, `bracket`, `note`, `record`, and `steps`. New records preserve the mission's actual verification route instead of collapsing every image-bearing route to `photo`. Existing records retain their original values. Unknown methods fail explicitly.
-
-The account's IndexedDB remains the durable completion retry queue. At reload, reconnect, focus, or manual retry, local record IDs absent from a successful server read are uploaded idempotently. Reads are paginated past PostgREST's default result limit. Only ID, owner, mission ID, resource kind, title, verification method, and completion time are transmitted. Photos, notes, recordings and acquisition images are excluded from garden/completion payloads. The first-flower acquisition flow B, assets, and privacy/consent documents are unchanged.
+Verified withdrawal requests can be archived for six months using the admin-only function, followed by deletion of the active account. The purge schedule must be installed separately. See [deployment](docs/DEPLOYMENT.md).
 
 ## Verification
 
-```sh
-npm ci
-npm test
-npm run build
-npm run lint
-npx playwright install chromium
-npm run test:browser
-```
+npm test covers state validation, real IndexedDB upgrade and pagination, retry durability, baseline SQL ownership checks and consent-version changes. Set FIRST_STEP_SQL_DIR to the separately supplied SQL folder to additionally verify atomic reward transactions, quotas and six-month retention; otherwise these three deployment SQL checks are explicitly skipped. npm run test:browser mounts the current App/TabApp/MissionVerify, exercises offline completion, reload, focus trapping, full bloom labels and responsive geometry. Tests use mock transport and PGlite, never real users or paid AI.
 
-For installed Chrome on Windows, use `$env:FIRST_STEP_BROWSER_CHANNEL='chrome'` before the browser command.
-
-- `server/garden-state.test.js`: restoration, owner separation, legacy import, offline outbox, lost responses, request ordering, conflicts, read/write races, real-time growth, repository payloads.
-- `server/mission-sync.test.js`: method coverage, content exclusion, durable retry reconciliation and pagination.
-- `server/persistence-sql.test.js`: executes the actual migrations in PGlite PostgreSQL, with a minimal Supabase auth contract; tests SQL constraints, method coverage, preservation of old rows, RLS/grants, authenticated RPC ownership, idempotency, stale revisions, validation and cascading deletion.
-- `scripts/check-garden-browser.mjs`: mounts the actual TabApp/App/hooks in Chrome/Chromium against a local mock transport; exercises partial supply, refresh, offline/reconnect, completion upload recovery, account switching, a clean second device, growth frames and the persisted transition deadline. It never uses real accounts, API keys or live Supabase data.
-
-The PostgreSQL and browser checks do not replace a post-deployment smoke test against the target Supabase project's actual configuration.
-
-### Verified results (2026-10-28)
-
-- Full Node test suite: **66 passed, 0 failed**, including the actual PostgreSQL migration tests.
-- Chrome browser checks: **8 checks passed**, including no runtime errors.
-- Production build: passed.
-- Lint: exit 0, no errors; seven pre-existing unused-variable warnings in `App.jsx` (`sunOpacity`, `moonOpacity`, `starsOpacity`, `sunX`, `sunY`, `moonX`, `moonY`). No new warnings.
-- No changes to first-flower acquisition B, visual assets, stylesheets or consent/policy documents. Only the existing status area gains save/retry/conflict messages.
-- Live Supabase migration: **not applied**. Manual application of migration 4 is required before deployment.
-
-### Changed files
-
-| Files | Purpose |
-| --- | --- |
-| `src/App.jsx`, `src/TabApp.jsx`, `src/useGarden.js` | Hydrate the garden before use; capture balances/timing; account-bound synchronization and recovery; preserve completed display for actual verification methods. |
-| `shared/gardenState.js` | Validated state, elapsed-time frames, legacy import, repository and durable version-checked outbox. |
-| `src/authService.js`, `src/useMissionHistory.js`, `shared/missionSync.js` | Exact verification methods, metadata-only payloads, paginated reads and persistent retry reconciliation. |
-| `supabase/migrations/202610280002_garden_and_mission_methods.sql` | Account garden table, validation, RLS, serialized/idempotent RPC and expanded mission method constraint. |
-| `server/garden-state.test.js`, `server/mission-sync.test.js`, `server/persistence-sql.test.js`, `server/photo-ui.test.js`, `scripts/check-garden-browser.mjs` | State, synchronization, PostgreSQL and real-browser regression tests. |
-| `package.json`, `package-lock.json` | PostgreSQL/browser test tools as development dependencies and `test:browser` command. |
-| `SUPABASE_SETUP.md`, `PERSISTENCE.md` | SQL application order, behavior, limitations and validation report. |
+The earlier implementation report is kept in [the archive](docs/archive/PERSISTENCE-20261028.md).
