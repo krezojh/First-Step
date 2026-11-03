@@ -2,7 +2,7 @@
 // This installer extracts only its OGG track, without adding dependencies or
 // executing arbitrary files from the downloaded archive.
 import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 
@@ -53,7 +53,7 @@ export function extractOgg(zip) {
 
 async function install() {
   if (existsSync(DESTINATION) && statSync(DESTINATION).size > 10_000) return;
-  const response = await fetch(SOURCE, { signal: AbortSignal.timeout(60000) });
+  const response = await fetch(SOURCE, { signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error(`Audio download failed: HTTP ${response.status}`);
   const zip = Buffer.from(await response.arrayBuffer());
   if (zip.length > 30_000_000) throw new Error('Audio archive is unexpectedly large');
@@ -65,7 +65,7 @@ async function install() {
   console.log('First Step: Forest Whisper Theme installed (CC0).');
 }
 
-const isCli = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+const isCli = process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isCli) {
   install().catch(error => {
     console.warn(`First Step music unavailable: ${error.message}`);
