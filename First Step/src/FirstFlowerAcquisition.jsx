@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { COLOR_FLOWERS } from '../shared/flowerColor.js';
+import { COLOR_FLOWERS, COLOR_RULES } from '../shared/flowerColor.js';
 import { analyzeFlowerPhoto } from './localFlowerPhoto.js';
 import './first-flower.css';
 
 const RETRY_MESSAGES = {
   'too-little-color': '색이 조금 흐리거나 어두워요. 밝은 곳에서 마음에 드는 색을 가운데 크게 담아볼까요?',
-  'unsupported-color': '이 사진에서는 빨강·초록·파랑을 찾지 못했어요. 주변의 다른 색을 담아볼까요?',
   'mixed-colors': '여러 색이 함께 보여요. 마음에 드는 한 가지 색을 가운데 크게 담아볼까요?',
 };
 
@@ -75,7 +74,7 @@ export default function FirstFlowerAcquisition({ onAcquire, flowerGuide }) {
       <p className="fs-subtitle">함께 키울 꽃을 살펴보고, 마음에 드는 꽃의 색을 주변에서 찾아 사진 가운데 크게 담아주세요.</p>
       {flowerGuide}
       <div className="fs-color-preview">
-        {photo ? <div className="fs-color-photo"><img src={photo} alt="색을 찾기 위해 촬영한 사진" /><span className="fs-color-roi" aria-hidden="true" /></div>
+        {photo ? <div className="fs-color-photo" style={{ '--fs-color-region': `${COLOR_RULES.centerFraction * 100}%` }}><img src={photo} alt="색을 찾기 위해 촬영한 사진" /><span className="fs-color-roi" aria-hidden="true" /></div>
           : <div className="fs-color-placeholder"><span aria-hidden="true">⌗</span><p>마음에 드는 색을 가운데에</p></div>}
       </div>
       <p className="fs-color-guide">사진 가운데 네모 안의 색을 살펴봐요.</p>
@@ -83,7 +82,7 @@ export default function FirstFlowerAcquisition({ onAcquire, flowerGuide }) {
       <p className="fs-color-status" role="status" aria-live="polite">
         {status === 'checking' ? '사진의 색을 살펴보고 있어요…'
           : status === 'saving' ? '씨앗을 저장하고 있어요…'
-          : message || (flower ? `${flower.label}에서 ${flower.name} 씨앗을 찾았어요!` : '')}
+          : message || (flower ? `${flower.label} 계열에서 ${flower.name} 씨앗을 찾았어요!` : '')}
       </p>
       {flower && <button type="button" className="fs-primary" disabled={locked} onClick={acquire}>{status === 'saving' ? '저장하는 중…' : `${flower.name} 씨앗 받고 키우기`}</button>}
       <button type="button" className={flower ? 'fs-text-button' : 'fs-primary'} disabled={locked} onClick={() => camera.current.click()}>{photo || status === 'retry' ? '다시 촬영하기' : '사진 촬영하기'}</button>

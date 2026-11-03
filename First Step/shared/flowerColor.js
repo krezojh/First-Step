@@ -1,11 +1,11 @@
 export const COLOR_FLOWERS = Object.freeze({
-  red: { id: 'anemone', name: '아네모네', label: '빨강' },
-  green: { id: 'daisy', name: '데이지', label: '초록' },
-  blue: { id: 'crocus', name: '크로커스', label: '파랑' },
+  red: { id: 'anemone', name: '아네모네', label: '빨강', rangeLabel: '빨강·주황·분홍' },
+  green: { id: 'daisy', name: '데이지', label: '초록', rangeLabel: '초록·노랑·연두' },
+  blue: { id: 'crocus', name: '크로커스', label: '파랑', rangeLabel: '파랑·하늘·보라' },
 });
 
 export const COLOR_RULES = Object.freeze({
-  centerFraction: 0.4, // Central 40% of each dimension (16% of the full image area).
+  centerFraction: 0.6, // Central 60% of each dimension (36% of the full image area).
   minSaturation: 0.3,
   minValue: 0.18,
   minVisiblePixels: 64,
@@ -27,12 +27,12 @@ export function rgbToHsv(r, g, b) {
   return { h: (h + 360) % 360, s: max === 0 ? 0 : delta / max, v: max / 255 };
 }
 
-// Deliberate gaps reject orange/yellow, cyan, and purple instead of forcing RGB.
+// Cover the full hue circle with three broad families. Boundary ties go to
+// green (yellow, 60°), blue (cyan, 180°), and red (magenta, 300°).
 export function hueColor(h) {
-  if (h <= 20 || h >= 340) return 'red';
-  if (h >= 80 && h <= 160) return 'green';
-  if (h >= 200 && h <= 260) return 'blue';
-  return 'other';
+  if (h < 60 || h >= 300) return 'red';
+  if (h < 180) return 'green';
+  return 'blue';
 }
 
 export function centerRect(width, height) {
@@ -47,7 +47,7 @@ export function classifyFlowerColor({ data, width, height }, region = 'center') 
     throw new Error('Invalid RGBA image');
   }
   const roi = region === 'full' ? { x: 0, y: 0, width, height } : centerRect(width, height);
-  const counts = { red: 0, green: 0, blue: 0, other: 0 };
+  const counts = { red: 0, green: 0, blue: 0 };
   let visible = 0;
   let chromatic = 0;
   for (let y = roi.y; y < roi.y + roi.height; y++) {
@@ -69,7 +69,6 @@ export function classifyFlowerColor({ data, width, height }, region = 'center') 
   const margin = chromatic ? (amount - ranked[1][1]) / chromatic : 0;
   let reason = null;
   if (visible < COLOR_RULES.minVisiblePixels || coverage < 0.5 || chromaticFraction < COLOR_RULES.minChromaticFraction) reason = 'too-little-color';
-  else if (winner === 'other') reason = 'unsupported-color';
   else if (dominance < COLOR_RULES.minDominance || margin < COLOR_RULES.minMargin) reason = 'mixed-colors';
   return {
     verdict: reason ? 'retry' : 'accepted', reason,
