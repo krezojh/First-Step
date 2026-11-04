@@ -883,15 +883,51 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
 
   useResourceCanvases({ sunCanvas, isChargingSunRef, isSunActive, pendingSunRef, sunAmountRef, setIsSunFilling, sunFlareParticles, setSunExp, view, balloonCanvas, isBlowingUpdraftRef, isWindActive, pendingAirRef, airAmountRef, setIsAirFilling, balloonParticles, setLifeExp, soilCanvasRef, isChargingSoilRef, isSoilActive, pendingSoilRef, soilTerrainCols, soilParticles, isSoilFillingRef, setIsSoilFilling, setSoilExp, setIsSoilActive });
 
-  // 개발자 모드: g를 누르면 다음 단계로 건너뛴다.
-  // 건너뛴 뒤에도 바로 공급해 볼 수 있도록 성장은 끝난 것으로 두고,
-  // 이번 단계의 공급 기록과 '오늘 줬음' 표시를 함께 지운다
+  // 개발자 모드. 빌드하면 DEV_KEYS가 false로 접혀 이 코드째 사라지므로
+  // 참가자 기기에서는 눌릴 수 없다.
+  //   w·l·r : 그 요소를 한 번 다 준 것으로 처리
+  //   g     : 다음 단계로. 성장 대기까지 건너뛰고 이번 단계의 공급 기록을 지운다
   useEffect(() => {
     if (!DEV_KEYS) return undefined;
+    const SUPPLY_KEYS = { w: 'water', 'ㅈ': 'water', l: 'sun', 'ㅣ': 'sun', r: 'air', 'ㄱ': 'air' };
+
+    const completeSupply = (kind) => {
+      if (kind === 'water') {
+        setIsWaterActive(false);
+        setIsMouseDown(false);
+        setWaterExp(0);
+        pendingWaterRef.current = 0;
+        setIsWaterFilling(false);
+      } else if (kind === 'sun') {
+        setIsSunActive(false);
+        sunAmountRef.current = 0;
+        setSunExp(0);
+        pendingSunRef.current = 0;
+        setIsSunFilling(false);
+      } else if (kind === 'air') {
+        setIsWindActive(false);
+        airAmountRef.current = 0;
+        setLifeExp(0);
+        pendingAirRef.current = 0;
+        setIsAirFilling(false);
+      }
+      setOpenMission((open) => (open === kind ? null : open));
+      setDoneMissions((prev) => ({ ...prev, [kind]: [] }));
+      setSupplying((prev) => ({ ...prev, [kind]: false }));
+      setGiven((prev) => ({ ...prev, [kind]: (prev[kind] || 0) + 1 }));
+    };
+
     const handleKeyDown = (e) => {
-      if (e.repeat || e.key.toLowerCase() !== 'g') return;
+      if (e.repeat) return;
       if (document.querySelector('dialog[open]')) return;
       if (e.target.closest?.('button, input, textarea, select')) return;
+      const key = e.key.toLowerCase();
+      if (SUPPLY_KEYS[key]) {
+        e.preventDefault();
+        completeSupply(SUPPLY_KEYS[key]);
+        return;
+      }
+      if (key !== 'g' && key !== 'ㅎ') return;
       e.preventDefault();
       const next = (stageRef.current + 1) % STAGE_NAMES.length;
       goToStage(next);
