@@ -10,7 +10,10 @@ import { resourceThemeStyle } from '../shared/resourceThemes.js';
 // 인증 창 모음. 모든 미션이 같은 작은 창을 쓴다.
 // 설명은 미션마다 다르고(RESOURCE_MISSIONS의 guide), 인증 방식만 창의 내용을 바꾼다.
 // 원칙: 증거가 빠져도 완료된다. 앱은 한 번 묻고 두 번 묻지 않는다.
-// 예외는 AI 판정이 붙은 사진 미션뿐이다. 그쪽은 판정을 통과해야 완료된다.
+// AI 판정이 붙은 사진 미션도 마찬가지다. 판정은 묻기는 하되 가두지 않는다.
+//   accepted  → 바로 완료
+//   uncertain → 통과시킨다. 흐린 사진을 이유로 한 사람을 반박할 수는 없다
+//   retry     → 한 번 더 권하고, 두 번째부터는 '그래도 했어요'를 연다
 
 const TITLE = { margin: 0, fontSize: 19, fontWeight: 600, color: '#24383c' };
 const GUIDE = { margin: 0, fontSize: 13.5, lineHeight: 1.7, color: '#56676a' };
@@ -69,6 +72,7 @@ function useJudge(kind, mission) {
   const judge = PHOTO_MISSIONS[mission.id]?.kind === kind ? PHOTO_MISSIONS[mission.id] : null;
   const [status, setStatus] = useState('idle');
   const [message, setMessage] = useState('');
+  const [tries, setTries] = useState(0);
   const [provider, setProvider] = useState('AI 서비스');
   const abortRef = useRef(null);
   const aliveRef = useRef(true);
@@ -99,9 +103,13 @@ function useJudge(kind, mission) {
       if (!['accepted', 'retry', 'uncertain'].includes(result.verdict)) {
         throw new Error('확인 결과를 받지 못했어요. 다시 시도해 주세요.');
       }
+      const attempt = tries + 1;
+      setTries(attempt);
       setStatus(result.verdict);
       setMessage(result.verdict === 'accepted' ? judge.accepted
-        : result.verdict === 'uncertain' ? judge.uncertain
+        // 흐리거나 애매하다는 것은 안 했다는 뜻이 아니다. 알려만 주고 넘어가게 둔다
+        : result.verdict === 'uncertain' ? `${judge.uncertain} 그대로 넘어가도 괜찮아요.`
+        : attempt >= 2 ? `${judge.retry} 맞게 하셨다면 그대로 넘어가도 괜찮아요.`
         : `${judge.retry} 천천히 다시 해도 괜찮아요.`);
     } catch (error) {
       if (!aliveRef.current) return;
@@ -117,7 +125,9 @@ function useJudge(kind, mission) {
     ? `확인을 위해 ${provider === 'OpenRouter' ? 'OpenRouter를 거쳐 OpenAI' : provider}로 전송돼요. 앱 서버에는 저장하지 않아요.`
     : '기기에만 남아요.';
 
-  return { judge, status, setStatus, message, setMessage, verify, notice };
+  // 판정이 끝났다고 볼 수 있는가. accepted와 uncertain은 더 묻지 않는다
+  const settled = status === 'accepted' || status === 'uncertain';
+  return { judge, status, setStatus, message, setMessage, verify, notice, tries, settled };
 }
 
 function Judged({ status, message }) {
@@ -134,7 +144,7 @@ function Judged({ status, message }) {
 // ── 사진 · 화면 캡처 ────────────────────────────────────────────
 // 버튼은 하나다. 올리면 바로 AI가 판독한다
 export function ShotMission({ kind, mission, onDone, onClose }) {
-  const { judge, status, setStatus, message, setMessage, verify, notice } = useJudge(kind, mission);
+  const { judge, status, setStatus, message, setMessage, verify, notice, tries, settled } = useJudge(kind, mission);
   const [photo, setPhoto] = useState(null);
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
@@ -175,13 +185,18 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
       <p style={NOTE}>{notice}</p>
       <Judged status={status} message={message} />
 
-      {status === 'accepted'
-        ? <button type="button" style={PRIMARY} onClick={() => onDone(photo)}>다 했어요</button>
-        : judge
-          ? <button type="button" style={PRIMARY} disabled={busy} onClick={upload}>
+      {settled || !judge
+        ? <button type="button" style={PRIMARY} onClick={() => onDone(photo)}>
+            {status === 'idle' ? '했어요' : '다 했어요'}
+          </button>
+        : <>
+            <button type="button" style={PRIMARY} disabled={busy} onClick={upload}>
               {busy ? '확인 중…' : photo ? `${label} 다시 올리기` : `${label} 올리기`}
             </button>
-          : <button type="button" style={PRIMARY} onClick={() => onDone(photo)}>했어요</button>}
+            {tries >= 2 && (
+              <button type="button" style={BTN} onClick={() => onDone(photo)}>그래도 했어요</button>
+            )}
+          </>}
     </Shell>
   );
 }
@@ -189,7 +204,7 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
 // ── 사진 두 장 (전후) ──────────────────────────────────────────
 // 판정은 '후' 사진만 거친다. '전' 사진은 기기에만 남고 전송되지 않는다
 export function BeforeAfterMission({ kind, mission, onDone, onClose }) {
-  const { judge, status, setStatus, message, setMessage, verify, notice } = useJudge(kind, mission);
+  const { judge, status, setStatus, message, setMessage, verify, notice, tries, settled } = useJudge(kind, mission);
   const [shots, setShots] = useState({ before: null, after: null });
   const beforeRef = useRef(null);
   const afterRef = useRef(null);
@@ -237,12 +252,13 @@ export function BeforeAfterMission({ kind, mission, onDone, onClose }) {
       </p>
       <Judged status={status} message={message} />
 
-      {status === 'accepted' && (
-        <button type="button" style={PRIMARY} onClick={() => onDone(shots.after)}>다 했어요</button>
-      )}
-      {!judge && status !== 'accepted' && (
-        <button type="button" style={PRIMARY} onClick={() => onDone(shots.after ?? shots.before)}>했어요</button>
-      )}
+      {settled || !judge
+        ? <button type="button" style={PRIMARY} onClick={() => onDone(shots.after ?? shots.before)}>
+            {status === 'idle' ? '했어요' : '다 했어요'}
+          </button>
+        : tries >= 2 && (
+            <button type="button" style={BTN} onClick={() => onDone(shots.after ?? shots.before)}>그래도 했어요</button>
+          )}
     </Shell>
   );
 }
@@ -296,6 +312,78 @@ export function TimerMission({ kind, mission, onDone, onClose }) {
       {!done && (
         <button type="button" style={BTN} onClick={() => setRunning((value) => !value)}>
           {running ? '잠깐 멈춤' : '시작'}
+        </button>
+      )}
+      <button type="button" style={PRIMARY} onClick={() => onDone(null)}>
+        {done ? '다 했어요' : '했어요'}
+      </button>
+    </Shell>
+  );
+}
+
+// ── 안내식 ────────────────────────────────────────────────────
+// 호흡이나 스트레칭처럼 '무엇을 얼마나'가 내용인 미션. 화면이 단계를 하나씩 알려 준다.
+// 숫자만 줄어드는 타이머는 기다리기지 호흡하기가 아니다.
+// 다른 미션과 같은 원칙: 끝까지 따라가지 않아도 완료된다
+const guidedPhases = (mission) => {
+  const phases = mission.phases ?? [];
+  const rounds = Math.max(1, mission.repeat ?? 1);
+  const all = [];
+  for (let round = 0; round < rounds; round += 1) all.push(...phases);
+  return all;
+};
+
+export function GuidedMission({ kind, mission, onDone, onClose }) {
+  const phases = guidedPhases(mission);
+  const total = phases.reduce((sum, phase) => sum + phase.seconds, 0);
+  const [elapsed, setElapsed] = useState(0);
+  const [running, setRunning] = useState(false);
+  const done = total === 0 || elapsed >= total;
+
+  useEffect(() => {
+    if (!running || done) return undefined;
+    const timer = setInterval(() => setElapsed((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, [running, done]);
+
+  // 지난 시간 하나로 현재 단계를 끌어낸다. 단계마다 타이머를 두면 서로 어긋난다
+  let index = 0;
+  let into = elapsed;
+  while (index < phases.length - 1 && into >= phases[index].seconds) {
+    into -= phases[index].seconds;
+    index += 1;
+  }
+  const phase = phases[index];
+  const left = done ? 0 : Math.max(0, phase.seconds - into);
+  const rounds = Math.max(1, mission.repeat ?? 1);
+  const perRound = Math.max(1, (mission.phases ?? []).length);
+  const round = Math.min(rounds, Math.floor(index / perRound) + 1);
+
+  // 들숨에 커지고 날숨에 작아진다. 1초마다 그려도 전환이 이어 붙여 준다
+  const ratio = phase && phase.seconds ? Math.min(1, into / phase.seconds) : 0;
+  const scale = phase?.scale === 'in' ? 0.55 + 0.45 * ratio
+    : phase?.scale === 'out' ? 1 - 0.45 * ratio : 1;
+
+  return (
+    <Shell kind={kind} mission={mission} onClose={onClose}>
+      {phase?.scale && (
+        <div style={{ ...FRAME, minHeight: 150 }}>
+          <div style={{
+            width: 100, height: 100, borderRadius: '50%',
+            background: 'var(--resource-accent, #3c6f63)', opacity: 0.25,
+            transform: `scale(${(done ? 0.55 : scale).toFixed(3)})`,
+            transition: 'transform 1s linear',
+          }} />
+        </div>
+      )}
+      <p style={{ ...STATUS, textAlign: 'center', fontWeight: 600 }}>
+        {done ? '다 하셨어요' : `${phase.label}${rounds > 1 ? ` · ${round}/${rounds}번째` : ''}`}
+      </p>
+      {!done && phase.hint && <p style={{ ...NOTE, textAlign: 'center' }}>{phase.hint}</p>}
+      <p style={BIG}>{left}</p>
+      {!done && (
+        <button type="button" style={BTN} onClick={() => setRunning((value) => !value)}>
+          {running ? '잠깐 멈춤' : elapsed ? '이어서' : '시작'}
         </button>
       )}
       <button type="button" style={PRIMARY} onClick={() => onDone(null)}>
@@ -477,6 +565,7 @@ export function MissionVerify({ userId, kind, mission, onDone, onClose }) {
     case 'beforeAfter': return <BeforeAfterMission {...props} />;
     case 'bracket': return <BracketMission {...props} />;
     case 'timer': return <TimerMission {...props} />;
+    case 'guided': return <GuidedMission {...props} />;
     case 'note': return <NoteMission {...props} />;
     case 'record': return <RecordMission {...props} />;
     case 'steps': return <StepMission {...props} />;

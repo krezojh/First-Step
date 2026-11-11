@@ -11,7 +11,8 @@
     "test:browser": "node scripts/check-garden-browser.mjs",
     "preview": "vite preview",
     "start:api": "node --env-file-if-exists=.env.local server/index.js",
-    "assets:optimize": "node scripts/optimize-images.mjs"
+    "assets:optimize": "node scripts/optimize-images.mjs",
+    "check:criteria": "node --env-file-if-exists=.env.local scripts/check-criteria.mjs"
   },
   "dependencies": {
     "@fontsource/nunito": "^5.3.0",
