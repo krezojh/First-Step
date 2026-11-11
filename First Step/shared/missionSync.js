@@ -1,6 +1,6 @@
 import { mergeMissionRecords } from './missionHistory.js';
 
-export const MISSION_METHODS = ['photo', 'timer', 'manual', 'capture', 'photoOrCapture', 'beforeAfter', 'bracket', 'note', 'record', 'steps'];
+export const MISSION_METHODS = ['photo', 'timer', 'manual', 'capture', 'photoOrCapture', 'beforeAfter', 'bracket', 'note', 'record', 'steps', 'guided'];
 export function missionPayload(userId, record) {
   if (!userId || !MISSION_METHODS.includes(record.method)) throw new Error('Unknown mission verification method');
   // Verification content (photos, notes, recordings) stays on this device.

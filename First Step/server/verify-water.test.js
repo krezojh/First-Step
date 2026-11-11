@@ -2,20 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { getAISettings, judgePhoto, judgeWater, waterMiddleware } from './verify-water.js';
+import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 
 const image = 'data:image/jpeg;base64,/9j/AA==';
 
-for (const [missionId, title, cue] of [
-  ['drink', '물 마시기', 'drinking water'], ['brush', '양치하기', 'toothbrush'],
-  ['curtain', '커튼 열기', 'opened curtains'], ['lamp', '전등 켜기', 'emitting light'],
-  ['rain', '비 오는 날', 'weather news'], ['temperature', '오늘 기온 확인', 'air temperature'],
-  ['song', '노래 듣기', 'active playback'],
+// cue는 그 미션의 기준에만 나오는 문구다. 다른 미션의 기준이 실려 가면 걸린다.
+// 제목은 기준 문서에서 바로 읽어, 제목을 고쳐도 이 검사가 따라오게 둔다
+for (const [missionId, cue] of [
+  ['drink', 'drinkable liquid'], ['brush', 'toothbrush'],
+  ['curtain', 'curtain, blind or shade'], ['lamp', 'a light that is on'],
+  ['rain', 'weather news'], ['temperature', 'air temperature'],
+  ['song', 'music app'],
 ]) {
   test(`photo endpoint verifies ${missionId} with its own criteria`, async () => {
     await withServer({ apiKey: 'test', provider: 'openrouter', fetchImpl: async (url, options) => {
       const body = JSON.parse(options.body);
       assert.ok(body.messages[0].content.includes(cue));
-      assert.ok(body.messages[1].content[0].text.includes(title));
+      assert.ok(body.messages[1].content[0].text.includes(PHOTO_MISSIONS[missionId].title));
       return { ok: true, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: '{"verdict":"accepted"}' } }] }) };
     } }, async base => {
       const res = await fetch(`${base}/api/verify-photo`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-session' }, body: JSON.stringify({ image, missionId }) });

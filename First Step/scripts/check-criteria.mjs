@@ -9,7 +9,7 @@
 //
 // 사진은 미션 이름의 폴더에 넣으면 된다. 폴더 이름은 미션 이름(양치하기)이나 id(brush) 둘 다 된다.
 // 폴더나 파일 이름에 '아님'이나 'no'가 들어가면 통과하면 안 되는 사진으로 센다.
-import { readdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { readdir, writeFile, stat } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import sharp from 'sharp';
 import { getAISettings, judgePhoto } from '../server/verify-water.js';

@@ -33,7 +33,8 @@ test('migrations run in PostgreSQL: verification routes, owner isolation, retrie
       values('existing', $1, 'brush', 'water', 'Existing photo', 'photo', now())`, [alice]);
     // 정원 관련 마이그레이션은 전부 순서대로 돌린다. 새로 추가하면 여기에도 적어야
     // 실제 배포와 같은 스키마로 검사된다
-    for (const file of ['202610280002_garden_and_mission_methods', '202611030001_garden_daily_supply']) {
+    for (const file of ['202610280002_garden_and_mission_methods', '202611030001_garden_daily_supply',
+      '202611110001_guided_mission_method']) {
       await db.exec(await sqlFile(file));
     }
     if (deploymentSqlDirectory) {

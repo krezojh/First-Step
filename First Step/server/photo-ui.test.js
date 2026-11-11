@@ -8,7 +8,7 @@ import { RESOURCE_MISSIONS } from '../shared/missions.js';
 import { STAGES } from '../shared/gardenRules.js';
 import { emptyGarden } from '../shared/gardenState.js';
 
-test('the actual MissionVerify screen gives photos a camera choice and captures upload only', async () => {
+test('the actual MissionVerify screen offers a single upload button and never forces the camera', async () => {
   const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
   try {
     const { MissionVerify } = await server.ssrLoadModule('/src/VerifyMissions.jsx');
@@ -17,8 +17,9 @@ test('the actual MissionVerify screen gives photos a camera choice and captures 
         const mission = RESOURCE_MISSIONS[kind].items.find(row => row.id === id); if (!mission) continue;
         const html = renderToStaticMarkup(React.createElement(MissionVerify, { userId: 'alice', kind, mission, onClose() {}, onDone() {} }));
         assert.ok(html.includes('<dialog')); assert.ok(html.includes(mission.label));
-        assert.equal(html.includes('capture="environment"'), mission.verify !== 'capture');
-        assert.equal((html.match(/type="file"/g) || []).length, mission.verify === 'capture' ? 1 : 2);
+        // 버튼은 하나다. 촬영으로 열지 보관함으로 열지는 기기가 묻고, 앱이 강제하지 않는다
+        assert.ok(!html.includes('capture='));
+        assert.equal((html.match(/type="file"/g) || []).length, 1);
       }
     }
   } finally { await server.close(); }
