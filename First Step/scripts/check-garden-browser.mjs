@@ -251,8 +251,9 @@ try {
   await page.getByRole('status').filter({ hasText: '다시 로그인해 주세요.' }).waitFor();
   assert.equal(await page.evaluate(() => window.photoDone), 0);
   await page.locator('dialog[open] input[type="file"]').first().setInputFiles({ name: 'test.jpg', mimeType: 'image/jpeg', buffer: jpeg });
-  await page.getByRole('button', { name: '다 했어요', exact: true }).click();
-  assert.equal(await page.evaluate(() => window.photoDone), 1); assert.equal(photoCalls, 2);
+  // 통과하면 버튼을 한 번 더 누르게 하지 않는다. 결과 문구를 잠깐 보여 주고 스스로 끝난다
+  await page.waitForFunction(() => window.photoDone === 1);
+  assert.equal(photoCalls, 2);
   await page.keyboard.press('Escape');
   await page.evaluate(async () => { const { supabase } = await import('/src/supabaseClient.js'); supabase.auth.getSession = window.originalGetSession; });
   console.log('PASS: current photo UI sends the session token, keeps authentication failure retryable and completes only after acceptance');
