@@ -87,7 +87,7 @@ const randStops = (count) => Array.from({ length: count }, (_, i) => (
 // 나비는 한 줄 위를 가지 않는다. 주기가 서로 안 맞아떨어지는 사인 몇 개를 겹치면
 // 매끄러우면서 되풀이가 없는 곡선이 되고, 그 위를 촘촘히 찍어 건너간다.
 // 점을 많이 찍을수록 꺾인 선이 아니라 곡선으로 보인다
-const BUTTERFLY_SAMPLES = 44;
+const BUTTERFLY_SAMPLES = 120;
 const butterflyPath = (fromX, toX, topLo, topHi) => {
   const wave = (aMin, aMax) => ({ a: rand(aMin, aMax), f: rand(0.7, 2.4), p: rand(0, Math.PI * 2) });
   const xw = [wave(0.5, 1), wave(0.3, 0.7), wave(0.15, 0.4)];
@@ -1075,19 +1075,20 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
   }, [weights]);
 
   // 열 때마다 다시 뽑는다. 같은 정원이지만 같은 공기는 두 번 오지 않는다.
-  // 두 마리가 같은 주기를 반 바퀴 어긋나게 돌아 한 화면에 함께 잡히는 일이 거의 없고,
-  // 방향도 서로 반대라 늘 다른 쪽에서 들어온다
+  // 나비는 멈추지 않는다. 화면 밖까지 길게 빼 둔 길을 쉼 없이 돌고,
+  // 화면을 벗어나 있는 동안이 쉬는 시간을 대신한다.
+  // 둘은 반 바퀴 어긋나 돌고 방향도 반대라 늘 다른 쪽에서 들어온다
   const butterflies = useMemo(() => {
-    const period = rand(48, 76);
     const firstLeftward = Math.random() < 0.5;
-    const start = rand(1, 14);
+    const start = rand(1, 10);
     return [0, 1].map((i) => {
       const leftward = i === 0 ? firstLeftward : !firstLeftward;
-      const duration = rand(20, 32);
+      // 길이 화면 밖까지 이어진 만큼 오래 걸린다. 화면 안에서의 속도는 전과 비슷하다
+      const duration = rand(34, 50);
       // 높이 구간도 매번 다르다. 한 마리는 하늘 쪽, 한 마리는 들판 쪽을 누빈다
       const path = butterflyPath(
-        leftward ? 114 : -22,
-        leftward ? -22 : 114,
+        leftward ? 146 : -46,
+        leftward ? -46 : 146,
         rand(1, 16),
         rand(38, 68),
       );
@@ -1100,8 +1101,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
         size: rand(96, 126),
         flap: rand(0.42, 0.66),
         duration,
-        delay: start + i * (period / 2) + rand(-5, 5),
-        pause: period - duration,
+        delay: start + i * (duration / 2),
       };
     });
   }, []);
@@ -2063,22 +2063,14 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
             <motion.div
               key={bf.id}
               initial={{ opacity: 0 }}
-              animate={{ left: bf.lefts, top: bf.tops, opacity: [0, 1, 1, 0] }}
+              animate={{ left: bf.lefts, top: bf.tops, opacity: 1 }}
               transition={{
                 duration: bf.duration,
                 delay: bf.delay,
                 repeat: Infinity,
-                repeatDelay: bf.pause,
-                // 점 사이는 고르게 흐르지만 곡선이 굽은 만큼 빨라졌다 느려진다
+                // 멈추는 곳이 없다. 한 바퀴가 끝나고 처음으로 돌아가는 순간은 화면 밖이라 보이지 않는다
                 ease: 'linear',
-                opacity: {
-                  duration: bf.duration,
-                  delay: bf.delay,
-                  repeat: Infinity,
-                  repeatDelay: bf.pause,
-                  times: [0, 0.06, 0.92, 1],
-                  ease: 'easeInOut',
-                },
+                opacity: { duration: 1.6, delay: bf.delay },
               }}
               style={{ position: 'absolute', left: bf.lefts[0], top: bf.tops[0], width: bf.size, height: (bf.size * 68) / 76 }}
             >

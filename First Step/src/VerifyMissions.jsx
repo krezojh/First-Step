@@ -142,13 +142,14 @@ function Judged({ status, message }) {
 }
 
 // ── 사진 · 화면 캡처 ────────────────────────────────────────────
-// 버튼은 하나다. 올리면 바로 AI가 판독한다
+// 버튼은 하나다. 누르면 기기가 촬영과 보관함 중에 고르게 해 주고, 올리면 바로 판독한다.
+// 통과하면 한 번 더 누르게 하지 않는다. 결과만 잠깐 보여 주고 그대로 닫는다
 export function ShotMission({ kind, mission, onDone, onClose }) {
   const { judge, status, setStatus, message, setMessage, verify, notice, tries, settled } = useJudge(kind, mission);
   const [photo, setPhoto] = useState(null);
   const fileRef = useRef(null);
-  const cameraRef = useRef(null);
   const pickRef = useRef(0);
+  const leavingRef = useRef(false);
   useEffect(() => () => { pickRef.current++; }, []);
   const busy = status === 'preparing' || status === 'checking';
   const upload = () => { if (!busy) fileRef.current?.click(); };
@@ -172,6 +173,16 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
     }
   };
 
+  // 판정이 끝났으면 떠날 차례다. accepted와 uncertain은 결과 문구를 읽을 틈만 두고 닫고,
+  // 판정이 없는 미션은 사진이 준비되는 대로 닫는다
+  const leaving = settled || status === 'ready';
+  useEffect(() => {
+    if (!leaving || leavingRef.current) return;
+    leavingRef.current = true;
+    const timer = setTimeout(() => onDone(photo), judge ? 1200 : 300);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+
   const label = mission.verify === 'capture' || judge?.uploadOnly ? '캡처' : '사진';
 
   return (
@@ -179,24 +190,17 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
       {photo && <img src={photo} alt="" style={SHOT} />}
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp"
         hidden onChange={pick} />
-
-      {mission.verify !== 'capture' && !judge?.uploadOnly && <><input ref={cameraRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={pick} /><button type="button" style={BTN} disabled={busy} onClick={() => cameraRef.current?.click()}>사진 촬영</button></>}
-      {!judge && <button type="button" style={BTN} disabled={busy} onClick={upload}>사진 올리기</button>}
       <p style={NOTE}>{notice}</p>
       <Judged status={status} message={message} />
 
-      {settled || !judge
-        ? <button type="button" style={PRIMARY} onClick={() => onDone(photo)}>
-            {status === 'idle' ? '했어요' : '다 했어요'}
-          </button>
-        : <>
-            <button type="button" style={PRIMARY} disabled={busy} onClick={upload}>
-              {busy ? '확인 중…' : photo ? `${label} 다시 올리기` : `${label} 올리기`}
-            </button>
-            {tries >= 2 && (
-              <button type="button" style={BTN} onClick={() => onDone(photo)}>그래도 했어요</button>
-            )}
-          </>}
+      {!leaving && (
+        <button type="button" style={PRIMARY} disabled={busy} onClick={upload}>
+          {busy ? '확인 중…' : photo ? `${label} 다시 올리기` : `${label} 올리기`}
+        </button>
+      )}
+      {tries >= 2 && !leaving && (
+        <button type="button" style={BTN} onClick={() => onDone(photo)}>그래도 했어요</button>
+      )}
     </Shell>
   );
 }
