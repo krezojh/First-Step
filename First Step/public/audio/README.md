@@ -1,4 +1,17 @@
-# Forest Whisper Theme
+# Background music
+
+## Preferred track (asset installation pending)
+
+- Title: The Tree of Life - Fantasy RPG
+- Music by geoffharvey (Geoff Harvey)
+- Source: https://pixabay.com/music/ambient-the-tree-of-life-fantasy-rpg-392751/
+- License: Pixabay Content License — https://pixabay.com/service/license-summary/
+- Download the MP3 from the source and place it here as `the-tree-of-life-fantasy-rpg.mp3`. The app prefers it automatically. Keep the download/license record and do not redistribute the music as a standalone asset.
+- The preferred file is not yet installed in the repository at this commit.
+
+## Fallback track
+
+**Forest Whisper Theme**
 
 - File: `forest-whisper-theme.ogg`
 - Music by Cleyton Kauffman: https://soundcloud.com/cleytonkauffman

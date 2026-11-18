@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // Audio preferences are device settings, not garden progress or account data.
 const MUSIC_KEY = 'first-step:music-enabled';
 const EFFECTS_KEY = 'first-step:effects-enabled';
-const TRACK_URL = `${import.meta.env.BASE_URL || '/'}audio/forest-whisper-theme.ogg`;
+const AUDIO_BASE = `${import.meta.env.BASE_URL || '/'}audio/`;
+const TRACK_URL = `${AUDIO_BASE}the-tree-of-life-fantasy-rpg.mp3`;
+const FALLBACK_TRACK_URL = `${AUDIO_BASE}forest-whisper-theme.ogg`;
 
 function savedBoolean(key, fallback) {
   try {
@@ -111,6 +113,14 @@ export default function useSoundscape() {
         void music.play().catch(() => { /* Wait for a user gesture or file install. */ });
       }
     };
+    let usingFallback = false;
+    const onMusicError = () => {
+      if (usingFallback) return;
+      usingFallback = true;
+      music.src = FALLBACK_TRACK_URL;
+      playIfAllowed();
+    };
+    music.addEventListener('error', onMusicError);
     const onVisibility = () => {
       if (document.hidden) music.pause();
       else playIfAllowed();
@@ -124,6 +134,7 @@ export default function useSoundscape() {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pointerdown', playIfAllowed, true);
       window.removeEventListener('keydown', playIfAllowed, true);
+      music.removeEventListener('error', onMusicError);
       music.pause();
       music.removeAttribute('src');
       music.load();
