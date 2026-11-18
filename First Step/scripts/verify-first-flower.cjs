@@ -32,6 +32,7 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
         import { createClient } from '@supabase/supabase-js';
         const client = createClient('https://flower-test.invalid', 'publishable-test', { auth: { persistSession: false, autoRefreshToken: false } });
         export function requireSupabase() { return client; }
+        export async function getCurrentSession() { return null; }
         export async function loadMissionRecords() { return []; }
         export async function saveMissionRecordForUser() {}
       `;
@@ -166,20 +167,26 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
     expect(records.size).toBe(0);
     const claimsBefore = requests.filter(r => r.path.endsWith('claim_first_flower')).length;
     await page.getByRole('button', { name: '아네모네 씨앗 받고 키우기' }).evaluate(button => { button.click(); button.click(); });
-    await expect(page.locator('.stage-label')).toContainText('씨앗');
+    await expect(page.getByRole('region', { name: '꽃을 돌보는 정원 · 씨앗' })).toBeVisible();
     expect(records.get(users[0]).flower_id).toBe('anemone');
     expect(requests.filter(r => r.path.endsWith('claim_first_flower')).length).toBe(claimsBefore + 1);
     expect(await page.evaluate(() => window.createdPhotoUrls.every(url => window.revokedPhotoUrls.includes(url)))).toBe(true);
     await page.screenshot({ path: path.join(output, '03-seed-garden.png') });
-    await page.keyboard.press('g');
-    await expect(page.locator('.stage-label')).toContainText('새싹');
+    await expect.poll(() => gardens.get(users[0])?.state.stage).toBe(0);
+    const seed = gardens.get(users[0]);
+    gardens.set(users[0], {
+      ...seed, revision: seed.revision + 1, mutation_id: 'remote-sprout',
+      state: { ...seed.state, stage: 1, growthStartedAt: Date.now() - 24 * 3600000 },
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.getByRole('region', { name: '꽃을 돌보는 정원 · 새싹' })).toBeVisible();
     await expect(page.locator('img[src$="anemone2.webp"]')).toHaveCount(1);
     await page.evaluate(() => { window.originalGarden = document.querySelector('.garden-scene'); });
     await nav('나').click();
     await page.getByRole('button', { name: '꽃 바꾸기', exact: true }).click();
     await page.getByRole('button', { name: '데이지 고르기' }).click();
     await expect(page.locator('img[src$="bellis2.webp"]')).toHaveCount(1);
-    await expect(page.locator('.stage-label')).toContainText('새싹');
+    await expect(page.getByRole('region', { name: '꽃을 돌보는 정원 · 새싹' })).toBeVisible();
     expect(await page.evaluate(() => window.originalGarden === document.querySelector('.garden-scene'))).toBe(true);
     expect(records.get(users[0]).initial_flower_id).toBe('anemone');
     await page.reload();
@@ -200,14 +207,14 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
     await capture('#20b040', 300, 500);
     await expect(page.getByRole('status')).toContainText('데이지 씨앗');
     await page.getByRole('button', { name: '데이지 씨앗 받고 키우기' }).click();
-    await expect(page.locator('.stage-label')).toContainText('씨앗');
+    await expect(page.getByRole('region', { name: '꽃을 돌보는 정원 · 씨앗' })).toBeVisible();
     expect(records.get(users[1]).initial_flower_id).toBe('daisy');
     await switchUser(users[2]);
     await expect(page.getByLabel('색 찾기 사진')).toHaveCount(1);
     await capture('#2040e0');
     await expect(page.getByRole('status')).toContainText('크로커스 씨앗');
     await page.getByRole('button', { name: '크로커스 씨앗 받고 키우기' }).click();
-    await expect(page.locator('.stage-label')).toContainText('씨앗');
+    await expect(page.getByRole('region', { name: '꽃을 돌보는 정원 · 씨앗' })).toBeVisible();
     expect(records.get(users[2]).initial_flower_id).toBe('crocus');
     await switchUser(users[0]);
     await nav('나').click();
@@ -233,7 +240,8 @@ const mapping = { red: 'anemone', green: 'daisy', blue: 'crocus' };
       if (request.path.endsWith('claim_first_flower')) {
         expect(Object.keys(request.payload).sort()).toEqual(['p_color', 'p_legacy_acquired_at', 'p_legacy_flower_id']);
       } else {
-        expect(Object.keys(request.payload).sort()).toEqual(['p_expected_revision', 'p_mutation_id', 'p_state', 'p_user_id']);
+        expect(Object.keys(request.payload).sort()).toEqual(['p_completions', 'p_expected_revision', 'p_mutation_id', 'p_state', 'p_user_id']);
+        expect(request.payload.p_completions).toEqual([]);
         expect(JSON.stringify(request.payload)).not.toMatch(/data:image|blob:|color\.png/);
       }
     }

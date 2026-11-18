@@ -11,7 +11,7 @@ import { createMissionRecord } from '../shared/missionHistory.js';
 import { RESOURCE_THEMES } from '../shared/resourceThemes.js';
 import { emptyGarden, frameAt } from '../shared/gardenState.js';
 import { RESOURCE_MISSIONS } from '../shared/missions.js';
-import { RESOURCE_KINDS, EMPTY_COUNTS, VESSEL, SUPPLY_SHAPE, FLOWERS, ROLES, TIER_WEIGHT, STAGE_NAMES, LAST_STAGE, calculateWeight, sunTimes, GROWTH_HOURS, STAGE_FRAME } from '../shared/gardenRules.js';
+import { RESOURCE_KINDS, EMPTY_COUNTS, VESSEL, SUPPLY_SHAPE, FLOWERS, ROLES, TIER_WEIGHT, STAGES, STAGE_NAMES, LAST_STAGE, calculateWeight, sunTimes, GROWTH_HOURS, STAGE_FRAME } from '../shared/gardenRules.js';
 import { assetUrl } from '../shared/imageAssets.js';
 import { PLANT_GROUND, PLANT_ART } from './features/garden/plantArt.js';
 
@@ -1596,10 +1596,9 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       onMouseUp={() => setIsMouseDown(false)}
       style={{ cursor: isWaterActive ? 'none' : 'default' }}
     >
-      <section ref={sceneRef} className="garden-scene" aria-label="꽃을 돌보는 정원"
+      <section ref={sceneRef} className="garden-scene" aria-label={`꽃을 돌보는 정원 · ${STAGES[stage]}`}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <div className="stage-label">{STAGE_NAMES[stage]}</div>
       <style>{`
         @keyframes breathingGlow {
           0% {

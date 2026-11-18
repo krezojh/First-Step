@@ -20,7 +20,6 @@
 .time-slider { display: grid; gap: 4px; }
 .time-slider input { width: 100%; min-height: 32px; accent-color: #567447; }
 .garden-scene { position: relative; flex: 1; min-height: 240px; overflow: hidden; touch-action: none; user-select: none; background: #172c2b; }
-.stage-label { position: absolute; top: calc(32px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 15; padding: 8px 15px; border-radius: 30px; color: #f6f8ed; background: #192f328c; backdrop-filter: blur(10px); font-size: 12px; }
 /* 단계가 오른 순간의 안내. 꽃 위쪽 하늘 자리에 떠서 꽃을 가리지 않는다 */
 /* framer-motion이 transform을 직접 쓰므로 translateX(-50%)로 가운데를 잡으면 밀린다.
    left·right를 0으로 두고 margin으로 가운데에 세운다 */

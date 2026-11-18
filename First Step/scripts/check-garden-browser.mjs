@@ -89,16 +89,19 @@ try {
   const page = await context.newPage();
   page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
   const url = `${vite.resolvedUrls.local[0]}__persistence_test`;
+  const garden = (target, stage) => target.getByRole('region', {
+    name: stage ? `꽃을 돌보는 정원 · ${stage}` : /^꽃을 돌보는 정원 · /, exact: true,
+  });
   const snapshot = () => page.evaluate(() => JSON.parse(localStorage.getItem('first-step:garden:v1:alice'))?.state);
   const waitFor = async fn => {
     const limit = Date.now() + 10000;
     while (!(await fn())) { if (Date.now() > limit) throw Error('Browser check timed out'); await new Promise(resolve => setTimeout(resolve, 50)); }
   };
   await page.goto(url);
-  await page.locator('.stage-label').waitFor().catch(async error => {
+  await garden(page, '줄기').waitFor().catch(async error => {
     console.error('Mocked test page:', await page.locator('body').innerText()); throw error;
   });
-  assert.match(await page.locator('.stage-label').innerText(), /줄기/);
+  assert.equal(await garden(page).getByText('🌿 줄기 단계', { exact: true }).count(), 0);
   await page.getByRole('button', { name: /^물 37%/ }).waitFor();
   assert.equal((await snapshot()).supplying.water, true);
   assert.equal((await snapshot()).given.water, 1);
@@ -110,7 +113,7 @@ try {
   // Sun supply drains in real animation frames, then pauses on reload.
   await page.getByRole('button', { name: /^햇빛 100%/ }).click();
   await waitFor(async () => (await snapshot()).resources.sun < 90);
-  await page.reload(); await page.locator('.stage-label').waitFor();
+  await page.reload(); await garden(page, '줄기').waitFor();
   const restored = await snapshot();
   assert.ok(restored.resources.sun > 0 && restored.resources.sun < 100);
   assert.equal(restored.supplying.sun, true);
@@ -122,7 +125,7 @@ try {
   offline = true;
   await page.keyboard.press('w');
   await waitFor(async () => (await snapshot()).given.water === 2);
-  await page.reload(); await page.locator('.stage-label').waitFor();
+  await page.reload(); await garden(page, '줄기').waitFor();
   assert.equal((await snapshot()).given.water, 2);
   assert.equal((await snapshot()).resources.water, 0);
   offline = false;
@@ -136,7 +139,7 @@ try {
     await saveMissionRecord({ id: 'failed-note', missionId: 'diary', kind: 'sun', title: '오늘 기록', method: 'note',
       completedAt: new Date().toISOString(), photo: 'device-only' }, 'alice');
   });
-  await page.reload(); await page.locator('.stage-label').waitFor();
+  await page.reload(); await garden(page, '줄기').waitFor();
   await waitFor(() => missions.get('alice').some(row => row.id === 'failed-note'));
   const uploaded = missions.get('alice').find(row => row.id === 'failed-note');
   assert.equal(uploaded.method, 'note'); assert.equal(uploaded.photo, undefined);
@@ -147,21 +150,20 @@ try {
   await mock(freshContext);
   const fresh = await freshContext.newPage();
   fresh.on('pageerror', error => errors.push(error.message));
-  await fresh.goto(url); await fresh.locator('.stage-label').waitFor();
-  assert.match(await fresh.locator('.stage-label').innerText(), /줄기/);
+  await fresh.goto(url); await garden(fresh, '줄기').waitFor();
   await fresh.getByRole('button', { name: /^물 0%/ }).waitFor();
   await freshContext.close();
   console.log('PASS: a second device restores the account from Supabase');
 
   activeUser = 'bob';
   await page.evaluate(() => window.showAccount('bob'));
-  await waitFor(async () => (await page.locator('.stage-label').innerText()).includes('씨앗'));
+  await garden(page, '씨앗').waitFor();
   await page.getByRole('button', { name: /^물 0%/ }).waitFor();
   await waitFor(() => Boolean(remote.get('bob')));
   assert.equal(remote.get('bob').state.stage, 0);
   activeUser = 'alice';
   await page.evaluate(() => window.showAccount('alice'));
-  await waitFor(async () => (await page.locator('.stage-label').innerText()).includes('줄기'));
+  await garden(page, '줄기').waitFor();
   assert.equal((await snapshot()).given.water, 2);
   console.log('PASS: account switching isolates garden state');
 
@@ -172,7 +174,7 @@ try {
   const previous = remote.get('alice');
   remote.set('alice', { user_id: 'alice', revision: previous.revision + 1, mutation_id: 'remote-growth', state: grown });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await waitFor(async () => (await page.locator('.stage-label').innerText()).includes('봉오리'));
+  await garden(page, '봉오리').waitFor();
   await page.locator('img[src$="crocus6.webp"]').waitFor();
   await page.reload(); await page.locator('img[src$="crocus6.webp"]').waitFor();
   assert.equal((await snapshot()).growthStartedAt, growthStart);
@@ -187,13 +189,13 @@ try {
     given: { water: 2, sun: 1, air: 1, soil: 1 }, advanceAt: growthStart };
   remote.set('alice', { user_id: 'alice', revision: remote.get('alice').revision + 1, mutation_id: 'ready-to-advance', state: readyToAdvance });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await waitFor(async () => (await page.locator('.stage-label').innerText()).includes('줄기'));
+  await garden(page, '줄기').waitFor();
   assert.deepEqual((await snapshot()).given, emptyGarden().given);
   console.log('PASS: an expired persisted stage-transition deadline advances exactly once');
   // Exercise the CURRENT App → MissionVerify path, including its durable reward.
   activeUser = 'review-ui';
   await page.evaluate(() => window.showAccount('review-ui'));
-  await page.locator('.stage-label').waitFor();
+  await garden(page, '씨앗').waitFor();
   await page.getByRole('button', { name: '미션', exact: true }).click();
   await page.getByRole('button', { name: /^물 0%/ }).click();
   await page.locator('.care-panel .mission-item').first().click();
@@ -207,7 +209,7 @@ try {
   offline = true; await page.keyboard.press('1');
   await waitFor(async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('first-step:garden:v1:review-ui')).completions || [])).length === 1);
   const durableCompletion = await page.evaluate(() => JSON.parse(localStorage.getItem('first-step:garden:v1:review-ui')).completions[0]);
-  await page.reload(); await page.locator('.stage-label').waitFor();
+  await page.reload(); await garden(page).waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('first-step:garden:v1:review-ui')).state.resources.water), 100);
   await page.getByRole('button', { name: '기록', exact: true }).click();
   await page.getByRole('heading', { name: durableCompletion.title, exact: true }).waitFor();
@@ -217,7 +219,7 @@ try {
   console.log('PASS: actual mission modal traps/restores focus, Escape closes it, and completion + reward survive offline reload together');
   activeUser = 'review-bloom';
   remote.set(activeUser, { user_id: activeUser, revision: 1, mutation_id: 'bloom', state: { ...emptyGarden(), stage: 5, growthStartedAt: Date.now() - 20 * 3600000 } });
-  await page.evaluate(() => window.showAccount('review-bloom')); await page.locator('.stage-label').waitFor();
+  await page.evaluate(() => window.showAccount('review-bloom')); await garden(page, '만개').waitFor();
   await page.getByRole('button', { name: '기록', exact: true }).click();
   assert.match(await page.locator('.fs-growth li[aria-current="step"]').innerText(), /^만개(?:\n현재 단계)?$/);
   assert.equal(await page.locator('.fs-growth li').count(), 6);

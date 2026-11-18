@@ -64,7 +64,7 @@ export async function checkResponsiveLayout({ browser, mock, remote, url, setAct
       remote.set(userId, { user_id: userId, revision: 1, mutation_id: 'layout',
         state: { ...emptyGarden(), stage, growthStartedAt: stage >= 2 ? Date.now() : null } });
       await page.evaluate(id => window.showAccount(id), userId);
-      await page.locator('.stage-label').waitFor();
+      await page.getByRole('region', { name: /^꽃을 돌보는 정원 · / }).waitFor();
       await page.getByRole('button', { name: '미션', exact: true }).tap();
       const canvases = await page.locator('.resource-badge canvas').elementHandles();
       for (const [width, height] of viewports) {
