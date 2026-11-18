@@ -1,5 +1,5 @@
-export const CONSENT_VERSION = '2026-11-03';
-export const CONSENT_DOCUMENT_TYPES = ['service', 'privacy', 'ai'];
+import { CONSENT_VERSION, CONSENT_DOCUMENT_TYPES } from '../supabase/functions/_shared/consentVersion.js';
+export { CONSENT_VERSION, CONSENT_DOCUMENT_TYPES };
 export const OPERATOR = 'First Step';
 export const CONTACT_EMAIL = 'rezonance@kaist.ac.kr';
 export const CONSENT_DOCUMENTS = [

@@ -54,4 +54,6 @@ Windows의 설치된 Chrome은 FIRST_STEP_BROWSER_CHANNEL=chrome으로 선택합
 
 별도 API 서버는 npm run start:api로 실행합니다. 모바일 앱·정적 웹에서는 VITE_API_BASE_URL을 해당 HTTPS 서버 주소로 지정합니다. Vite 개발 서버와 preview에도 같은 API가 연결됩니다.
 
+Supabase Edge Functions를 사용하려면 일회성 `npx supabase@3.0.0 login` 후 `npm run deploy:api`를 실행합니다. 기존 설정에서 필요한 서버 비밀 설정만 등록하고, 배포·비로그인 차단 검사에 성공하면 앱의 API 주소를 자동 설정합니다. 실제 AI 요청은 보내지 않습니다. 자세한 절차는 [배포 안내](docs/DEPLOYMENT.md)를 참고하세요.
+
 이미지는 npm run assets:optimize로 원본에서 손실 없는 WebP를 재생성합니다. 원래 크기와 투명도를 유지합니다.

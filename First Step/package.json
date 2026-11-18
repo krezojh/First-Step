@@ -12,6 +12,7 @@
     "test:soundscape": "node scripts/check-soundscape-browser.mjs",
     "preview": "vite preview",
     "start:api": "node --env-file-if-exists=.env.local server/index.js",
+    "deploy:api": "node scripts/deploy-photo-api.mjs",
     "assets:optimize": "node scripts/optimize-images.mjs",
     "check:criteria": "node --env-file-if-exists=.env.local scripts/check-criteria.mjs"
   },

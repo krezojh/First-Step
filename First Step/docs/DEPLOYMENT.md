@@ -11,7 +11,32 @@
 
 앱을 먼저 배포하면 새로운 RPC 인자를 처리할 수 없으므로 DB를 먼저 적용합니다. 코드 작업은 실제 프로젝트에 SQL을 실행하지 않습니다.
 
-## API 서버
+## Supabase Edge Functions에 사진 API 배포
+
+이전 SQL 01~04를 이미 적용했다면 다시 실행하지 않습니다. Node.js 24 이상이 필요하며 Docker는 필요하지 않습니다. 앱 폴더에서 다음을 실행합니다.
+
+```powershell
+npx supabase@3.0.0 login
+npm run deploy:api
+```
+
+첫 명령은 브라우저에서 본인 Supabase 계정으로 로그인하는 일회성 작업입니다. 인증 코드나 액세스 토큰, AI 키를 채팅에 보내지 않습니다.
+
+두 번째 명령은 기존 `.env.local`의 Supabase 프로젝트와 AI 설정을 읽습니다. 전체 파일을 업로드하지 않고 `AI_API_KEY`, `AI_PROVIDER`, `AI_VISION_MODEL`, `APP_ALLOWED_ORIGINS` 네 가지를 Supabase Secrets에 저장합니다. service-role 키는 필요하지 않습니다. 비밀 설정을 전달하는 임시 파일은 작업 후 삭제합니다. 배포에는 Supabase CLI 3.0.0과 `--use-api`를 사용합니다.
+
+배포 후 `/health` 응답과 비로그인 사진 요청의 401 차단을 검사합니다. 실제 AI는 호출하지 않습니다. 두 검사에 성공하면 로컬 `.env.local`의 `VITE_API_BASE_URL`만 해당 함수 주소로 설정합니다. `npm run dev`를 재시작하면 온라인 API를 사용합니다. 설정만 먼저 검사하려면 `npm run deploy:api -- --check`를 사용합니다. 이 모드는 네트워크 요청과 파일 변경이 없습니다.
+
+기본 허용 Origin은 PC 개발 주소 `http://localhost:5173`, `http://127.0.0.1:5173`과 앱 주소 `http://localhost`, `https://localhost`, `capacitor://localhost`입니다. 다른 포트·웹 주소는 `.env.local`의 `APP_ALLOWED_ORIGINS`에 추가한 뒤 다시 배포합니다. `*`는 허용하지 않습니다.
+
+함수의 게이트웨이 JWT 검사는 끄고(`verify_jwt = false`), 사진 처리 경로가 `auth.getUser(token)`으로 실제 사용자를 확인합니다. 현재 약관 3종 동의와 DB 사용량 예약에 성공해야 AI를 호출합니다. DB 제한을 확인할 수 없으면 AI를 호출하지 않습니다. `/health`, 제공업체 이름 조회, CORS 사전 요청만 공개합니다. 인스턴스별 동시 요청 제한과 별개로, DB 사용 한도는 여러 인스턴스에서 공유합니다.
+
+함수 소스는 `supabase/functions/first-step-api/index.ts`입니다. AI 판정·미션·약관 버전은 `_shared`에서 PC API와 공유합니다. `.env.local`을 APK나 Git에 포함하지 않습니다. 배포된 API를 사용하는 앱에도 `VITE_` 공개 설정만 포함합니다. APK 빌드는 별도 작업입니다.
+
+Supabase 무료 요금제의 함수 사용량 안에서 시작할 수 있지만, AI 제공업체의 사진 분석 비용은 별도입니다. 제공업체 계정에 예산 한도를 설정합니다.
+
+공식 문서: [배포](https://supabase.com/docs/guides/functions/deploy), [비밀 설정](https://supabase.com/docs/guides/functions/secrets), [함수 인증](https://supabase.com/docs/guides/functions/auth).
+
+## 별도 Node API 서버
 
 `npm ci` 후 `npm run start:api`를 실행합니다. 서버 환경에 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `OPENROUTER_API_KEY` 또는 `OPENAI_API_KEY`를 설정합니다. 개발에서는 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`도 읽습니다. service-role 키는 사진 API에 필요하지 않습니다.
 

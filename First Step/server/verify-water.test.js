@@ -41,6 +41,7 @@ test('unsupported missions are rejected before an AI request', async () => {
 const response = verdict => ({ ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ verdict }) }] }] }) });
 
 test('detects OpenRouter keys in the existing setting without sending them to OpenAI', () => {
+  assert.equal(getAISettings({ AI_API_KEY: 'deployed-secret', OPENROUTER_API_KEY: 'old-secret', AI_PROVIDER: 'openai' }).apiKey, 'deployed-secret');
   assert.deepEqual(getAISettings({ OPENAI_API_KEY: 'sk-or-v1-test', OPENAI_VISION_MODEL: 'gpt-4.1-mini' }), {
     apiKey: 'sk-or-v1-test', provider: 'openrouter', model: 'openai/gpt-4.1-mini',
   });
@@ -52,6 +53,8 @@ test('OpenRouter sends image with strict schema only to the approved OpenAI prov
     assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
     const body = JSON.parse(options.body);
     assert.equal(body.model, 'openai/gpt-4.1-mini');
+    assert.equal(body.temperature, 0);
+    assert.equal(body.seed, 1);
     assert.deepEqual(body.provider.only, ['openai']);
     assert.equal(body.provider.allow_fallbacks, false);
     assert.equal(body.messages[1].content[1].image_url.url, image);
@@ -75,6 +78,7 @@ for (const verdict of ['accepted', 'retry', 'uncertain']) {
       assert.equal(options.headers.Authorization, 'Bearer test-secret');
       const body = JSON.parse(options.body);
       assert.equal(body.store, false);
+      assert.equal(body.temperature, 0);
       assert.equal(body.input[0].content[1].image_url, image);
       assert.equal(body.text.format.strict, true);
       return response(verdict);
