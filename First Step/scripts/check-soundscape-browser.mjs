@@ -7,6 +7,8 @@ import { chromium } from 'playwright';
 
 const files = ['01-click.wav', '02-water.wav', '03-air.wav', '04-soil.wav', '05-sun.wav', '06-growth.wav'];
 const durations = [0.34, 0.99, 1.42, 1.28, 1.52, 2.65];
+const primaryTrack = '/first-step/audio/geoffharvey-the-tree-of-life-fantasy-rpg-392751.mp3';
+const fallbackTrack = '/first-step/audio/forest-whisper-theme.ogg';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const vite = await createServer({ root, configFile: false, envDir: false, base: '/first-step/',
   cacheDir: 'node_modules/.vite-soundscape',
@@ -48,7 +50,6 @@ try {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.route('**/audio/the-tree-of-life-fantasy-rpg.mp3', route => route.fulfill({ status: 404, body: '' }));
   await page.addInitScript(() => {
     window.audioCalls = [];
     const original = HTMLMediaElement.prototype.play;
@@ -110,15 +111,21 @@ try {
   assert.equal((await calls()).length, mutedCount);
   await page.locator('#music').click();
   await page.waitForFunction(() => window.soundscape.musicEnabled);
-  // A missing preferred BGM must still switch to the existing fallback.
-  await page.waitForFunction(() => window.audioCalls.some(call => call.src.endsWith('forest-whisper-theme.ogg') && call.audio.currentTime > 0));
+  await page.waitForFunction(path => window.audioCalls.some(call =>
+    new URL(call.src).pathname === path && call.audio.currentTime > 0 && !call.audio.paused), primaryTrack);
+  assert.ok(!(await calls()).includes(fallbackTrack));
   assert.equal(await page.evaluate(() => window.audioCalls.at(-1).audio.loop && window.audioCalls.at(-1).audio.volume === 0.2), true);
+  // Reload with the MP3 unavailable to verify the fallback separately.
+  await page.route(`**${primaryTrack}`, route => route.fulfill({ status: 404, body: '' }));
   await page.reload(); await ready();
   assert.deepEqual(await page.evaluate(() => [window.soundscape.musicEnabled, window.soundscape.effectsEnabled]), [true, false]);
+  await page.locator('#outside').click();
+  await page.waitForFunction(path => window.audioCalls.some(call =>
+    new URL(call.src).pathname === path && call.audio.currentTime > 0 && !call.audio.paused), fallbackTrack);
   await page.locator('#music').click();
   await page.waitForFunction(() => !window.soundscape.musicEnabled);
   assert.equal(await page.evaluate(() => window.audioCalls.every(call => call.audio.paused)), true);
-  console.log('PASS: effects mute immediately, preferences persist independently, BGM fallback and volume survive');
+  console.log('PASS: bundled MP3 plays first, fallback plays after a load error, and preferences persist independently');
 
   await page.locator('#effects').click();
   await page.evaluate(() => { window.rejectEffects = true; window.soundscape.playEffect('soil'); });

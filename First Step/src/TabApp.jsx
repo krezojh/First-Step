@@ -133,7 +133,7 @@ function Profile({ userId, days, stage, flowerName, flowerError, flowerChanging,
     {panel === 'accessibility' && <><label className="fs-setting-toggle"><span>큰 글씨로 보기</span><input type="checkbox" checked={largeText} onChange={e => setLargeText(e.target.checked)} /></label><p className="fs-detail-note">꽃, 미션, 기록, 나 화면의 글씨 크기를 키워요.</p></>}
     {panel === 'sound' && <>
       <label className="fs-setting-toggle"><span>배경음악</span><input type="checkbox" checked={soundscape.musicEnabled} onChange={e => soundscape.changeMusic(e.target.checked)} /></label>
-      <p className="fs-detail-note">Forest Whisper Theme · Cleyton Kauffman (CC0). 원하는 때에만 음악을 켤 수 있어요.</p>
+      <p className="fs-detail-note">기본곡 The Tree of Life - Fantasy RPG · geoffharvey. 원하는 때에만 음악을 켤 수 있어요.</p>
       <label className="fs-setting-toggle"><span>버튼과 자연 요소 효과음</span><input type="checkbox" checked={soundscape.effectsEnabled} onChange={e => soundscape.setEffectsEnabled(e.target.checked)} /></label>
       <p className="fs-detail-note">하프와 피아노 느낌의 버튼 소리, 물·공기·흙·햇빛 각각의 소리를 들려줘요.</p>
     </>}

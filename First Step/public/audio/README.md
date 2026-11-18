@@ -31,14 +31,14 @@ base path. Run `npm run test:soundscape` to check decoding, playback and setting
 
 ## Background music
 
-### Preferred track (expected filename pending)
+### Preferred track
 
 - Title: The Tree of Life - Fantasy RPG
 - Music by geoffharvey (Geoff Harvey)
 - Source: https://pixabay.com/music/ambient-the-tree-of-life-fantasy-rpg-392751/
 - License: Pixabay Content License — https://pixabay.com/service/license-summary/
-- Download the MP3 from the source and place it here as `the-tree-of-life-fantasy-rpg.mp3`. The app prefers it automatically. Keep the download/license record and do not redistribute the music as a standalone asset.
-- The repository contains `geoffharvey-the-tree-of-life-fantasy-rpg-392751.mp3`, but the existing player expects `the-tree-of-life-fantasy-rpg.mp3`. Until the expected filename is installed, the existing fallback below plays. The bell-effect change preserves both BGM URLs and this fallback behavior.
+- File: `geoffharvey-the-tree-of-life-fantasy-rpg-392751.mp3`
+- Vite includes the MP3 in `dist/audio/`. The app plays it when background music is enabled and switches to the fallback if the MP3 fails to load or decode.
 
 ### Fallback track
 

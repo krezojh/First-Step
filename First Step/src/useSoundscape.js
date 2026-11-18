@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 const MUSIC_KEY = 'first-step:music-enabled';
 const EFFECTS_KEY = 'first-step:effects-enabled';
 const AUDIO_BASE = `${import.meta.env.BASE_URL || '/'}audio/`;
-const TRACK_URL = `${AUDIO_BASE}the-tree-of-life-fantasy-rpg.mp3`;
+const TRACK_URL = `${AUDIO_BASE}geoffharvey-the-tree-of-life-fantasy-rpg-392751.mp3`;
 const FALLBACK_TRACK_URL = `${AUDIO_BASE}forest-whisper-theme.ogg`;
 const EFFECT_FILES = {
   click: '01-click.wav',
