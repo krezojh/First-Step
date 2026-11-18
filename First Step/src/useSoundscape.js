@@ -6,6 +6,14 @@ const EFFECTS_KEY = 'first-step:effects-enabled';
 const AUDIO_BASE = `${import.meta.env.BASE_URL || '/'}audio/`;
 const TRACK_URL = `${AUDIO_BASE}the-tree-of-life-fantasy-rpg.mp3`;
 const FALLBACK_TRACK_URL = `${AUDIO_BASE}forest-whisper-theme.ogg`;
+const EFFECT_FILES = {
+  click: '01-click.wav',
+  water: '02-water.wav',
+  air: '03-air.wav',
+  soil: '04-soil.wav',
+  sun: '05-sun.wav',
+  growth: '06-growth.wav',
+};
 
 function savedBoolean(key, fallback) {
   try {
@@ -16,79 +24,13 @@ function savedBoolean(key, fallback) {
   }
 }
 
-function tone(context, when, frequency, duration, volume, type = 'sine', endFrequency = frequency) {
-  const oscillator = context.createOscillator();
-  const gain = context.createGain();
-  oscillator.type = type;
-  oscillator.frequency.setValueAtTime(frequency, when);
-  oscillator.frequency.exponentialRampToValueAtTime(Math.max(30, endFrequency), when + duration);
-  gain.gain.setValueAtTime(0.0001, when);
-  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), when + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
-  oscillator.connect(gain);
-  gain.connect(context.destination);
-  oscillator.start(when);
-  oscillator.stop(when + duration + 0.02);
-}
-
-function breath(context, when, duration, volume, cutoff) {
-  const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
-  const samples = buffer.getChannelData(0);
-  for (let i = 0; i < samples.length; i += 1) samples[i] = (Math.random() * 2 - 1) * 0.45;
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  const filter = context.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = cutoff;
-  const gain = context.createGain();
-  gain.gain.setValueAtTime(0.0001, when);
-  gain.gain.linearRampToValueAtTime(volume, when + duration * 0.38);
-  gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
-  source.connect(filter);
-  filter.connect(gain);
-  gain.connect(context.destination);
-  source.start(when);
-}
-
-function sound(context, kind) {
-  const now = context.currentTime + 0.01;
-  switch (kind) {
-    case 'water':
-      // A rounded descending droplet, instead of a sharp notification ping.
-      tone(context, now, 940, 0.26, 0.065, 'sine', 470);
-      tone(context, now + 0.08, 760, 0.21, 0.023, 'sine', 510);
-      break;
-    case 'air':
-      breath(context, now, 0.55, 0.035, 720);
-      tone(context, now + 0.08, 392, 0.37, 0.015, 'sine', 510);
-      break;
-    case 'soil':
-      breath(context, now, 0.23, 0.065, 330);
-      tone(context, now, 175, 0.19, 0.037, 'triangle', 105);
-      break;
-    case 'sun':
-      tone(context, now, 784, 0.65, 0.05);
-      tone(context, now + 0.09, 1175, 0.72, 0.035);
-      tone(context, now + 0.17, 1568, 0.86, 0.025);
-      break;
-    case 'growth':
-      [523, 659, 784, 1047].forEach((frequency, i) => {
-        tone(context, now + i * 0.12, frequency, 0.62, 0.045);
-      });
-      break;
-    default:
-      // Two soft pitched plucks evoke a harp/piano UI instead of a click beep.
-      tone(context, now, 659, 0.19, 0.032, 'triangle');
-      tone(context, now + 0.047, 988, 0.32, 0.024);
-  }
-}
-
 export default function useSoundscape() {
   // Music is opt-in so the app never surprises someone with autoplay.
   const [musicEnabled, setMusicEnabled] = useState(() => savedBoolean(MUSIC_KEY, false));
   const [effectsEnabled, setEffectsEnabled] = useState(() => savedBoolean(EFFECTS_KEY, true));
   const musicRef = useRef(null);
-  const contextRef = useRef(null);
+  const effectsRef = useRef({});
+  const activeEffectsRef = useRef(new Map());
   const enabledRef = useRef(musicEnabled);
   enabledRef.current = musicEnabled;
 
@@ -100,6 +42,30 @@ export default function useSoundscape() {
   useEffect(() => {
     try { window.localStorage.setItem(EFFECTS_KEY, JSON.stringify(effectsEnabled)); }
     catch { /* Private browsing may block storage. */ }
+  }, [effectsEnabled]);
+
+  useEffect(() => {
+    const effects = Object.fromEntries(Object.entries(EFFECT_FILES).map(([kind, file]) => {
+      const audio = new Audio(`${AUDIO_BASE}effects/${file}`);
+      audio.preload = 'auto';
+      return [kind, audio];
+    }));
+    effectsRef.current = effects;
+    const active = activeEffectsRef.current;
+    return () => {
+      effectsRef.current = {};
+      for (const release of active.values()) release();
+      for (const audio of Object.values(effects)) {
+        audio.removeAttribute('src');
+        audio.load();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!effectsEnabled) {
+      for (const release of activeEffectsRef.current.values()) release();
+    }
   }, [effectsEnabled]);
 
   useEffect(() => {
@@ -139,8 +105,6 @@ export default function useSoundscape() {
       music.removeAttribute('src');
       music.load();
       musicRef.current = null;
-      if (contextRef.current) void contextRef.current.close().catch(() => {});
-      contextRef.current = null;
     };
   }, []);
 
@@ -157,14 +121,24 @@ export default function useSoundscape() {
   const playEffect = useCallback(kind => {
     if (!effectsEnabled) return;
     try {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      if (!contextRef.current || contextRef.current.state === 'closed') {
-        contextRef.current = new AudioContextClass();
-      }
-      const context = contextRef.current;
-      if (context.state === 'suspended') void context.resume().catch(() => {});
-      sound(context, kind);
+      const template = effectsRef.current[kind] || effectsRef.current.click;
+      if (!template) return;
+      // Each trigger gets a voice so a click never cuts off a reward or its tail.
+      const audio = template.cloneNode();
+      const active = activeEffectsRef.current;
+      const release = () => {
+        if (!active.delete(audio)) return;
+        audio.removeEventListener('ended', release);
+        audio.removeEventListener('error', release);
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      };
+      active.set(audio, release);
+      audio.addEventListener('ended', release);
+      audio.addEventListener('error', release);
+      // The WAVs already contain their intended gain and short fade-outs.
+      void audio.play().catch(release);
     } catch {
       // Audio isn't supported or the operating system denied playback.
     }

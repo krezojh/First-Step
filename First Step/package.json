@@ -9,6 +9,7 @@
     "lint": "oxlint --deny-warnings",
     "test": "node --test --test-concurrency=1",
     "test:browser": "node scripts/check-garden-browser.mjs",
+    "test:soundscape": "node scripts/check-soundscape-browser.mjs",
     "preview": "vite preview",
     "start:api": "node --env-file-if-exists=.env.local server/index.js",
     "assets:optimize": "node scripts/optimize-images.mjs",

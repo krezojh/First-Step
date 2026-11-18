@@ -13,6 +13,7 @@ Node.js 24 이상에서 이 폴더를 열고 npm ci를 실행한 다음 .env.exa
 - npm run build
 - npx playwright install chromium
 - npm run test:browser
+- npm run test:soundscape
 
 Windows의 설치된 Chrome은 FIRST_STEP_BROWSER_CHANNEL=chrome으로 선택합니다. 테스트는 실제 계정·AI 서비스를 사용하지 않습니다.
 
@@ -26,6 +27,8 @@ Windows의 설치된 Chrome은 FIRST_STEP_BROWSER_CHANNEL=chrome으로 선택합
 - 나: 꽃 변경, 큰 글씨·소리·정원 시간 설정, 약관, 기기 내 사진·메모 삭제를 제공합니다.
 
 성장은 씨앗·새싹·줄기·봉오리·반개·만개의 여섯 단계입니다. 시연 단축키 W/L/R/G/1은 프로젝트 요청에 따라 유지하며 키보드 연결 기기에서도 동작합니다.
+
+버튼·물·공기·흙·햇빛·꽃 성장 효과음은 `public/audio/effects/`의 WAV 6종을 재생합니다. 배경음악과 효과음 설정은 기기에 각각 저장하며, 효과음을 끄면 재생 중인 효과음도 멈춥니다. 음원 출처·파일 정보는 [오디오 안내](public/audio/README.md)를 참고하세요.
 
 ## 코드 위치
 
