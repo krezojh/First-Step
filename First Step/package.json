@@ -14,7 +14,8 @@
     "start:api": "node --env-file-if-exists=.env.local server/index.js",
     "deploy:api": "node scripts/deploy-photo-api.mjs",
     "assets:optimize": "node scripts/optimize-images.mjs",
-    "check:criteria": "node --env-file-if-exists=.env.local scripts/check-criteria.mjs"
+    "check:criteria": "node --env-file-if-exists=.env.local scripts/check-criteria.mjs",
+    "photo:quality": "node scripts/photo-quality.mjs"
   },
   "dependencies": {
     "@fontsource/nunito": "^5.3.0",

@@ -10,8 +10,8 @@ const image = 'data:image/jpeg;base64,/9j/AA==';
 // 제목은 기준 문서에서 바로 읽어, 제목을 고쳐도 이 검사가 따라오게 둔다
 for (const [missionId, cue] of [
   ['drink', 'drinkable liquid'], ['brush', 'toothbrush'],
-  ['curtain', 'curtain, blind or shade'], ['lamp', 'a light that is on'],
-  ['rain', 'weather news'], ['temperature', 'air temperature'],
+  ['curtain', 'curtain, blind or shade'], ['lamp', 'light fitting is visibly switched on'],
+  ['rain', 'live weather surface'], ['temperature', 'air temperature'],
   ['song', 'music app'],
 ]) {
   test(`photo endpoint verifies ${missionId} with its own criteria`, async () => {
