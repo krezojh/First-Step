@@ -6,6 +6,7 @@ import './loading.css'
 import { prepareLegacyFlowerMigration } from '../shared/userFlower.js'
 import { AccountScreen, EnvironmentScreen, TermsScreen, VerificationScreen } from './Onboarding.jsx'
 import introSprout from './assets/intro-sprout-v2.webp'
+import BrandMark from './components/BrandMark.jsx'
 import {
   acceptTerms,
   authenticate,
@@ -41,11 +42,7 @@ function IntroScreen({ onStart }) {
     <main className="intro-shell" aria-label="First Step 시작 화면">
       <section className="intro-hero" aria-hidden="true">
         <div className="intro-logo">
-          <span className="intro-wordmark">First Step</span>
-          <span className="intro-leaf">
-            <span />
-            <span />
-          </span>
+          <BrandMark />
         </div>
 
         <div className="intro-illustration">
@@ -75,8 +72,7 @@ function LoadingScreen() {
   return (
     <main className="loading-shell" aria-label="First Step 로딩 화면" aria-live="polite">
       <div className="loading-logo" aria-hidden="true">
-        <span>First Step</span>
-        <span className="loading-leaf">🍃</span>
+        <BrandMark />
       </div>
 
       <div className="loading-center">

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ENVIRONMENT_IDS, TERM_IDS } from '../shared/onboardingState.js';
 import './onboarding.css';
+import Wordmark from './components/BrandMark.jsx';
 import { CONSENT_DOCUMENTS as TERMS, CONSENT_VERSION } from '../shared/consents.js';
 
 const ENVIRONMENT_OPTIONS = [
@@ -10,7 +11,7 @@ const ENVIRONMENT_OPTIONS = [
 ];
 
 function BrandMark() {
-  return <div className="onboarding-brand" aria-label="First Step"><span>First Step</span><span className="onboarding-brand-leaf" aria-hidden="true">🍃</span></div>;
+  return <div className="onboarding-brand" aria-label="First Step"><Wordmark /></div>;
 }
 
 function BackButton({ onClick, label = '이전 화면' }) {

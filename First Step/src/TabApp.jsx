@@ -4,6 +4,7 @@ import { clearDevicePhotos } from '../shared/missionHistory.js';
 import { contentKey } from '../shared/localMissionContent.js';
 import { CONSENT_DOCUMENTS } from '../shared/consents.js';
 import Dialog from './components/Dialog.jsx';
+import BrandMark from './components/BrandMark.jsx';
 import './tabs.css';
 import useMissionHistory from './useMissionHistory.js';
 import MissionHistory from './MissionHistory.jsx';
@@ -92,7 +93,7 @@ function Art({ kind, className = '' }) {
 }
 
 function Brand({ onSettings }) {
-  return <header className="fs-brand"><span>First Step <Icon name="leaf" /></span>{onSettings && <button type="button" className="fs-icon-button" aria-label="환경 설정" onClick={onSettings}><Icon name="settings" /></button>}</header>;
+  return <header className="fs-brand"><BrandMark />{onSettings && <button type="button" className="fs-icon-button" aria-label="환경 설정" onClick={onSettings}><Icon name="settings" /></button>}</header>;
 }
 
 function Journal({ userId, startedAt, days, stage, history }) {
@@ -108,10 +109,12 @@ function Journal({ userId, startedAt, days, stage, history }) {
 }
 
 function Profile({ userId, days, stage, flowerName, flowerError, flowerChanging, onChangeFlower, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut, soundscape }) {
-  const items = [['flower', 'leaf', '내 꽃 정보'], ['change-flower', 'flower', '꽃 바꾸기'], ['notifications', 'bell', '알림 설정'], ['accessibility', 'accessibility', '접근성 설정'], ['sound', 'bell', '소리 설정'], ['environment', 'settings', '환경 설정'], ['privacy-data', 'journal', '기기 데이터 관리'], ['policies', 'info', '약관과 개인정보 안내'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
+  // 꽃 바꾸기는 목록에 두지 않고 '내 꽃 정보 → 다른 꽃 고르기'로만 들어간다.
+  // 소리·알림·접근성은 환경 설정 한 곳에 모은다
+  const items = [['flower', 'leaf', '내 꽃 정보'], ['environment', 'settings', '환경 설정'], ['privacy-data', 'journal', '기기 데이터 관리'], ['policies', 'info', '약관과 개인정보 안내'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
   const [dataMessage, setDataMessage] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
-  const title = items.find(([id]) => id === panel)?.[2];
+  const title = panel === 'change-flower' ? '다른 꽃 고르기' : items.find(([id]) => id === panel)?.[2];
   const openGarden = () => { setPanel(null); onGarden(); };
   return <><Brand onSettings={() => setPanel('environment')} /><div className="fs-page-body">
     <h1>나의 작은 정원</h1><p className="fs-subtitle">내가 편한 방식으로 함께해요.</p>
@@ -127,22 +130,35 @@ function Profile({ userId, days, stage, flowerName, flowerError, flowerChanging,
       <FlowerOptions currentFlower={FLOWER_CHOICES.find(item => item.name === flowerName)?.id} disabled={flowerChanging} onPick={onChangeFlower} />
       {flowerChanging && <p role="status">꽃을 저장하고 있어요…</p>}
       {flowerError && <p role="alert">{flowerError}</p>}
-      <button type="button" className="fs-text-button" onClick={() => setPanel(null)}>취소</button>
-    </>}
-    {panel === 'notifications' && <><p>알림 기능을 준비하고 있어요.</p><p className="fs-detail-note">지금은 앱에서 알림을 보내지 않아요. 내가 편한 시간에 찾아와 주세요.</p></>}
-    {panel === 'accessibility' && <><label className="fs-setting-toggle"><span>큰 글씨로 보기</span><input type="checkbox" checked={largeText} onChange={e => setLargeText(e.target.checked)} /></label><p className="fs-detail-note">꽃, 미션, 기록, 나 화면의 글씨 크기를 키워요.</p></>}
-    {panel === 'sound' && <>
-      <label className="fs-setting-toggle"><span>배경음악</span><input type="checkbox" checked={soundscape.musicEnabled} onChange={e => soundscape.changeMusic(e.target.checked)} /></label>
-      <p className="fs-detail-note">기본곡 The Tree of Life - Fantasy RPG · geoffharvey. 원하는 때에만 음악을 켤 수 있어요.</p>
-      <label className="fs-setting-toggle"><span>버튼과 자연 요소 효과음</span><input type="checkbox" checked={soundscape.effectsEnabled} onChange={e => soundscape.setEffectsEnabled(e.target.checked)} /></label>
-      <p className="fs-detail-note">하프와 피아노 느낌의 버튼 소리, 물·공기·흙·햇빛 각각의 소리를 들려줘요.</p>
+      <button type="button" className="fs-text-button" onClick={() => setPanel('flower')}>취소</button>
     </>}
     {panel === 'environment' && <>
-      <label className="fs-setting-toggle"><span>실제 시간에 맞추기</span><input type="checkbox" checked={useRealTime} onChange={e => setUseRealTime(e.target.checked)} /></label>
-      <p className="fs-detail-note">{useRealTime ? '지금 시간에 맞춰 정원의 빛과 하늘이 변해요.' : '원하는 시간의 정원을 만나보세요.'}</p>
-      {!useRealTime && <label className="fs-time-slider">정원의 시간 · {Math.floor(currentHour)}시 {Math.floor((currentHour % 1) * 60)}분
-        <input type="range" aria-label="정원의 시간" aria-valuetext={`${Math.floor(currentHour)}시 ${Math.floor((currentHour % 1) * 60)}분`} min="0" max="23.99" step="0.05" value={currentHour} onChange={e => setCurrentHour(Number(e.target.value))} />
-      </label>}
+      <section className="fs-setting-group" aria-labelledby="setting-sound">
+        <h3 id="setting-sound">소리</h3>
+        <label className="fs-setting-toggle"><span>배경음악</span><input type="checkbox" checked={soundscape.musicEnabled} onChange={e => soundscape.changeMusic(e.target.checked)} /></label>
+        <p className="fs-detail-note">기본곡 The Tree of Life - Fantasy RPG · geoffharvey. 원하는 때에만 음악을 켤 수 있어요.</p>
+        <label className="fs-setting-toggle"><span>버튼과 자연 요소 효과음</span><input type="checkbox" checked={soundscape.effectsEnabled} onChange={e => soundscape.setEffectsEnabled(e.target.checked)} /></label>
+        <p className="fs-detail-note">하프와 피아노 느낌의 버튼 소리, 물·공기·흙·햇빛 각각의 소리를 들려줘요.</p>
+      </section>
+      <section className="fs-setting-group" aria-labelledby="setting-notifications">
+        <h3 id="setting-notifications">알림</h3>
+        <p>알림 기능을 준비하고 있어요.</p>
+        <p className="fs-detail-note">지금은 앱에서 알림을 보내지 않아요. 내가 편한 시간에 찾아와 주세요.</p>
+      </section>
+      <section className="fs-setting-group" aria-labelledby="setting-accessibility">
+        <h3 id="setting-accessibility">접근성</h3>
+        <label className="fs-setting-toggle"><span>큰 글씨로 보기</span><input type="checkbox" checked={largeText} onChange={e => setLargeText(e.target.checked)} /></label>
+        <p className="fs-detail-note">꽃, 미션, 기록, 나 화면의 글씨 크기를 키워요.</p>
+      </section>
+      {/* 정원의 시간을 고르는 기능은 개발 빌드에서만 보인다. 출시 빌드는 늘 지금 시간을 따른다 */}
+      {import.meta.env.DEV && <section className="fs-setting-group" aria-labelledby="setting-time">
+        <h3 id="setting-time">정원의 시간 (개발용)</h3>
+        <label className="fs-setting-toggle"><span>실제 시간에 맞추기</span><input type="checkbox" checked={useRealTime} onChange={e => setUseRealTime(e.target.checked)} /></label>
+        <p className="fs-detail-note">{useRealTime ? '지금 시간에 맞춰 정원의 빛과 하늘이 변해요.' : '원하는 시간의 정원을 만나보세요.'}</p>
+        {!useRealTime && <label className="fs-time-slider">정원의 시간 · {Math.floor(currentHour)}시 {Math.floor((currentHour % 1) * 60)}분
+          <input type="range" aria-label="정원의 시간" aria-valuetext={`${Math.floor(currentHour)}시 ${Math.floor((currentHour % 1) * 60)}분`} min="0" max="23.99" step="0.05" value={currentHour} onChange={e => setCurrentHour(Number(e.target.value))} />
+        </label>}
+      </section>}
     </>}
     {panel === 'privacy-data' && <><p>이 기기의 인증 사진과 메모를 지울 수 있어요. 계정의 정원과 미션 완료 정보는 유지돼요.</p>
       {!confirmClear ? <button type="button" className="fs-text-button" onClick={() => setConfirmClear(true)}>사진과 메모 삭제</button> : <><p>삭제한 사진과 메모는 복구할 수 없어요.</p><button type="button" className="fs-primary" onClick={async () => {
