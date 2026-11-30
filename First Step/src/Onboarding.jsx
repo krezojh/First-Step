@@ -48,7 +48,7 @@ export function TermsScreen({ terms, onChange, onContinue, onBack }) {
   const toggleOne = id => onChange({ ...terms, [id]: !terms[id] });
 
   return <main className="onboarding-shell" aria-label="약관 동의">
-    <header className="onboarding-top"><BackButton onClick={onBack} /><BrandMark /><span className="onboarding-top-spacer" /></header>
+    <header className="onboarding-top">{onBack ? <BackButton onClick={onBack} /> : <span className="onboarding-top-spacer" />}<BrandMark /><span className="onboarding-top-spacer" /></header>
     <Progress current={1} />
     <section className="onboarding-heading">
       <p>반가워요</p>
