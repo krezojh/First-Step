@@ -1,3 +1,4 @@
+import LoadingScreen from './LoadingScreen.jsx';
 import { Activity, useEffect, useRef, useState } from 'react';
 import App from './App.jsx';
 import EncouragementStickers from './EncouragementStickers.jsx';
@@ -212,11 +213,13 @@ function UserTabApp({ userId, unavailableEnvironment = [], onSignOut }) {
   const calendarDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   const days = Math.max(1, Math.floor((calendarDay(today) - calendarDay(firstDay)) / 86400000) + 1);
   const stage = gardenStage;
-  if (!flower && (userFlower.loading || userFlower.error)) return <div className="fs-shell"><main className="fs-page"><Brand /><div className="fs-page-body">
+  if (!flower && userFlower.loading) return <LoadingScreen />;
+  if (!flower && userFlower.error) return <div className="fs-shell"><main className="fs-page"><Brand /><div className="fs-page-body">
     <p role="status">{userFlower.loading ? '나의 씨앗을 불러오고 있어요…' : userFlower.error}</p>
     {!userFlower.loading && <><button type="button" className="fs-primary" onClick={userFlower.retry}>다시 불러오기</button><button type="button" className="fs-text-button" onClick={onSignOut}>로그아웃</button></>}
   </div></main></div>;
   if (!flower) return <FirstFlowerAcquisition onAcquire={userFlower.acquire} flowerGuide={<FlowerOptions showColors />} />;
+  if (!garden.ready && !garden.error) return <LoadingScreen />;
   if (!garden.ready) return <div className="fs-shell"><main className="fs-page"><Brand /><div className="fs-page-body">
     <p role="status">{garden.error ? '정원을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.' : '나의 정원을 불러오고 있어요…'}</p>
     {garden.error && <><button type="button" className="fs-primary" onClick={garden.retry}>다시 불러오기</button><button type="button" className="fs-text-button" onClick={onSignOut}>로그아웃</button></>}

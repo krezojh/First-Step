@@ -1,11 +1,10 @@
-import { StrictMode, Suspense, lazy, useEffect, useState } from 'react'
+import { StrictMode, Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/nunito/latin-700.css'
 import './index.css'
-import './loading.css'
 import { prepareLegacyFlowerMigration } from '../shared/userFlower.js'
 import { AccountScreen, EnvironmentScreen, TermsScreen, VerificationScreen } from './Onboarding.jsx'
-import introSprout from './assets/intro-sprout-v2.webp'
+import LoadingScreen from './LoadingScreen.jsx'
 import {
   acceptTerms,
   authenticate,
@@ -36,64 +35,9 @@ import {
 
 const TabApp = lazy(() => import('./TabApp.jsx'))
 
-function IntroScreen({ onStart }) {
-  return (
-    <main className="intro-shell" aria-label="First Step 시작 화면">
-      <section className="intro-hero" aria-hidden="true">
-        <div className="intro-logo">
-          <span className="intro-wordmark">First Step</span>
-          <span className="intro-leaf">
-            <span />
-            <span />
-          </span>
-        </div>
-
-        <div className="intro-illustration">
-          <div className="intro-sun-glow" />
-          <img src={introSprout} alt="" />
-        </div>
-      </section>
-
-      <section className="intro-copy">
-        <h1>
-          작은 한 걸음으로<br />
-          나의 꽃을 피워요
-        </h1>
-        <p>씨앗 하나와 천천히 시작해요</p>
-      </section>
-
-      <div className="intro-actions">
-        <button className="intro-start-button" type="button" onClick={onStart}>
-          시작하기
-        </button>
-      </div>
-    </main>
-  )
-}
-
-function LoadingScreen() {
-  return (
-    <main className="loading-shell" aria-label="First Step 로딩 화면" aria-live="polite">
-      <div className="loading-logo" aria-hidden="true">
-        <span>First Step</span>
-        <span className="loading-leaf">🍃</span>
-      </div>
-
-      <div className="loading-center">
-        <img className="loading-sprout" src={introSprout} alt="흙에서 자라는 작은 새싹" />
-        <div className="loading-dots" role="status" aria-label="불러오는 중">
-          <span className="loading-dot" />
-          <span className="loading-dot" />
-          <span className="loading-dot" />
-        </div>
-        <p className="loading-message">당신의 꽃을 만나러 가는 중이에요.</p>
-      </div>
-    </main>
-  )
-}
-
 function RootApp() {
-  const [screen, setScreen] = useState('intro')
+  const [screen, setScreen] = useState('loading')
+  const startupStarted = useRef(false)
   const [onboarding, setOnboarding] = useState(() => {
     let storage; try { storage = window.localStorage } catch { /* Use server state. */ }
     prepareLegacyFlowerMigration(storage)
@@ -105,18 +49,8 @@ function RootApp() {
   }, [onboarding])
 
   useEffect(() => onAuthStateChange(event => {
-    if (event === 'SIGNED_OUT') setScreen('intro')
+    if (event === 'SIGNED_OUT') setScreen('account')
   }), [])
-
-  useEffect(() => {
-    if (screen !== 'loading') return undefined
-
-    const timer = window.setTimeout(() => {
-      setScreen('main')
-    }, 3000)
-
-    return () => window.clearTimeout(timer)
-  }, [screen])
 
   const finishAuthentication = async (session, mode, displayName = '', baseState = onboarding) => {
     if (!session?.user) return { error: '로그인 정보를 확인하지 못했어요.' }
@@ -145,7 +79,7 @@ function RootApp() {
         next = { ...next, step: 'environment', environment: null, completedAt: null }
       }
       setOnboarding(next)
-      setScreen(next.completedAt ? 'loading' : 'environment')
+      setScreen(next.completedAt ? 'main' : 'environment')
       return {}
     } catch (error) {
       return { error: `계정은 확인했지만 사용자 정보를 불러오지 못했어요. ${getAuthErrorMessage(error)}` }
@@ -162,14 +96,22 @@ function RootApp() {
         return
       }
       if (session && resumeStep === 'verify') {
-        await finishAuthentication(session, 'signup')
+        const result = await finishAuthentication(session, 'signup')
+        if (result.error) setScreen('verify')
         return
       }
-      setScreen(resumeStep === 'complete' ? 'account' : resumeStep)
+      setScreen(['complete', 'environment'].includes(resumeStep) ? 'account' : resumeStep)
     } catch {
       setScreen('account')
     }
   }
+
+  // StrictMode replays effects in development; initialize once per mount.
+  useEffect(() => {
+    if (startupStarted.current) return
+    startupStarted.current = true
+    void start()
+  }, [])
 
   const submitAccount = async credentials => {
     try {
@@ -203,7 +145,7 @@ function RootApp() {
         completedAt: completed.completedAt,
       })
       setOnboarding(completed)
-      setScreen('loading')
+      setScreen('main')
       return {}
     } catch (error) {
       return { error: `설문을 저장하지 못했어요. ${getAuthErrorMessage(error)}` }
@@ -212,11 +154,7 @@ function RootApp() {
 
   const handleSignOut = async () => {
     try { await signOut() } catch { /* The local screen still returns to the start. */ }
-    setScreen('intro')
-  }
-
-  if (screen === 'intro') {
-    return <IntroScreen onStart={start} />
+    setScreen('account')
   }
 
   if (screen === 'terms') {
@@ -230,7 +168,6 @@ function RootApp() {
         if (session) await finishAuthentication(session, 'login', '', accepted)
         else setScreen('account')
       }}
-      onBack={() => setScreen('intro')}
     />
   }
 
