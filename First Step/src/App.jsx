@@ -341,7 +341,7 @@ const withJosa = (word, withBatchim, withoutBatchim) => {
 // 밑동(baseX)은 아래쪽 30% 구간의 알파 가중 가로 무게중심 = 뿌리목.
 // 맨 아래 띠의 평균을 쓰면 잎이 한쪽으로 퍼진 그림에서 줄기가 구멍 밖으로 밀려난다.
 // 모든 그림의 밑동을 같은 바닥점(PLANT_GROUND)에 맞추고 height(px)만큼 보이게 키운다
-export default function App({ userId, view = 'flower', flower = 'crocus', initialGarden, onGardenChange, onCommitMission, children, onStageChange, currentHour, onOpenMissions, onMissionComplete, missionRequest, onMissionRequestHandled, unavailableEnvironment = [], onPlaySound }) {
+export default function App({ userId, view = 'flower', flower = 'crocus', initialGarden, onGardenChange, onCommitMission, children, onStageChange, currentHour, onOpenMissions, onMissionComplete, missionRequest, onMissionRequestHandled, unavailableEnvironment = [], onPlaySound, stickerOverlay }) {
   const [restored] = useState(() => initialGarden ?? emptyGarden());
   const resourceMissions = useMemo(() => {
     const blocked = new Set(unavailableEnvironment);
@@ -2254,6 +2254,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
         )}
       </AnimatePresence>
 
+      {view === 'flower' && stickerOverlay}
       <p className="garden-message" role="status">
         {badgeNotice ? badgeNotice.text
           : isWaterActive ? `꽃 위를 누르거나 쓸어 물을 주세요 · ${Math.round(waterExp)}%`
