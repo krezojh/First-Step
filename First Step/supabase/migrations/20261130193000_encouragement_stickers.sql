@@ -23,6 +23,10 @@ create table public.sticker_gifts (
   sender_id uuid not null references public.sticker_profiles(user_id) on delete cascade,
   recipient_id uuid not null references public.sticker_profiles(user_id) on delete cascade,
   request_id uuid not null,
+  gift_id uuid not null unique default gen_random_uuid(),
+  x double precision,
+  y double precision,
+  check ((x is null and y is null) or (x is not null and y is not null and x between 0.08 and 0.92 and y between 0.20 and 0.88)),
   sticker text not null check (sticker in ('heart','sun','sprout','butterfly','rainbow','clover')),
   sent_at timestamptz not null default clock_timestamp(),
   primary key (sender_id, request_id),
@@ -77,13 +81,13 @@ begin
     return jsonb_build_object(
       'nickname', my_profile.nickname, 'enabled', coalesce(my_profile.enabled,false),
       'remaining', remaining,
-      'friends', coalesce((select jsonb_agg(jsonb_build_object('nickname',p.nickname,'flower',f.flower_id,'enabled',p.enabled) order by p.nickname)
+      'friends', coalesce((select jsonb_agg(jsonb_build_object('nickname',p.nickname,'flower',f.flower_id,'enabled',p.enabled and f.user_id is not null) order by p.nickname)
         from public.sticker_friends s join public.sticker_profiles p on p.user_id=s.friend_id
         left join public.user_flowers f on f.user_id=p.user_id where s.owner_id=me), '[]'::jsonb),
       'received', coalesce((select jsonb_agg(to_jsonb(x) order by x.sent_at desc) from
-        (select g.sticker, p.nickname, g.sent_at from public.sticker_gifts g
+        (select g.gift_id, g.sticker, p.nickname, g.sent_at, g.x, g.y from public.sticker_gifts g
          join public.sticker_profiles p on p.user_id=g.sender_id
-         where g.recipient_id=me order by g.sent_at desc limit 100) x), '[]'::jsonb)
+         where g.recipient_id=me order by (g.x is not null) desc, g.sent_at desc limit 100) x), '[]'::jsonb)
     );
   end if;
 
@@ -145,3 +149,31 @@ end;
 $$;
 revoke all on function public.encouragement_stickers(text,text,text,uuid) from public, anon;
 grant execute on function public.encouragement_stickers(text,text,text,uuid) to authenticated;
+
+-- Coordinates are normalized to the garden scene. Only the recipient may edit.
+-- Keep placed gifts in the state response even when older than recent gifts.
+create function public.place_encouragement_sticker(
+  p_gift_id uuid, p_x double precision default null, p_y double precision default null
+) returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then raise exception 'sticker_auth_required'; end if;
+  if (p_x is null) <> (p_y is null) or
+     (p_x is not null and (not (p_x between 0.08 and 0.92) or not (p_y between 0.20 and 0.88))) then
+    raise exception 'sticker_invalid_position';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(me::text, 1));
+  if p_x is not null and not exists (
+    select 1 from public.sticker_gifts where recipient_id=me and gift_id=p_gift_id and x is not null
+  ) and (select count(*) from public.sticker_gifts where recipient_id=me and x is not null) >= 30 then
+    raise exception 'sticker_placement_limit';
+  end if;
+  update public.sticker_gifts set x=p_x,y=p_y where recipient_id=me and gift_id=p_gift_id;
+  return found;
+end;
+$$;
+revoke all on function public.place_encouragement_sticker(uuid,double precision,double precision) from public, anon;
+grant execute on function public.place_encouragement_sticker(uuid,double precision,double precision) to authenticated;
