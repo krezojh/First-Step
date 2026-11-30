@@ -84,10 +84,11 @@ begin
       'friends', coalesce((select jsonb_agg(jsonb_build_object('nickname',p.nickname,'flower',f.flower_id,'enabled',p.enabled and f.user_id is not null) order by p.nickname)
         from public.sticker_friends s join public.sticker_profiles p on p.user_id=s.friend_id
         left join public.user_flowers f on f.user_id=p.user_id where s.owner_id=me), '[]'::jsonb),
-      'received', coalesce((select jsonb_agg(to_jsonb(x) order by x.sent_at desc) from
+      -- Do not alias this row as x: its x coordinate would shadow the row in to_jsonb(x).
+      'received', coalesce((select jsonb_agg(to_jsonb(received_gift) order by received_gift.sent_at desc) from
         (select g.gift_id, g.sticker, p.nickname, g.sent_at, g.x, g.y from public.sticker_gifts g
          join public.sticker_profiles p on p.user_id=g.sender_id
-         where g.recipient_id=me order by (g.x is not null) desc, g.sent_at desc limit 100) x), '[]'::jsonb)
+         where g.recipient_id=me order by (g.x is not null) desc, g.sent_at desc limit 100) received_gift), '[]'::jsonb)
     );
   end if;
 
