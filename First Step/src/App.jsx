@@ -3,7 +3,6 @@ import { motion, AnimatePresence, useReducedMotion, useAnimationControls } from 
 import './App.css';
 import useResourceCanvases from './features/garden/useResourceCanvases.js';
 import MissionSaveContext from './components/MissionSaveContext.js';
-import MeditationMission from './MeditationMission.jsx';
 import { MissionVerify } from './VerifyMissions.jsx';
 import ResourceIcon from './ResourceIcon.jsx';
 import { drainResource, gardenReducer } from '../shared/gardenReducer.js';
@@ -432,7 +431,6 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
 
   // [미션]
   const [openMission, setOpenMission] = useState(null);
-  const [meditationOpen, setMeditationOpen] = useState(false);
   const [openVerify, setOpenVerify] = useState(null);
   const [doneMissions, setDoneMissions] = useState(restored.doneMissions);
   const [rewardedResource, setRewardedResource] = useState(null);
@@ -795,7 +793,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       setGiven(EMPTY_COUNTS);
       // 기다림이 있는 단계면 언제 그 모습이 나타나는지 알려 준다. 없으면 맞이 연출이 바로 이어진다
       const endsAt = growthEndsAt(next, Date.now());
-      if (endsAt) setGrowthNotice({ title: '네 가지를 다 모았어요', body: `${formatEta(endsAt)} ${STAGE_STORY[next]?.wait ?? '자랄 거예요'}`, at: Date.now() });
+      if (endsAt) setGrowthNotice({ title: '꽃에게 필요한 걸 다 줬어요', body: `${formatEta(endsAt)} ${STAGE_STORY[next]?.wait ?? '자랄 거예요'}`, at: Date.now() });
     }, Math.max(0, advanceAt - Date.now()));
     return () => clearTimeout(timer);
   }, [givenCount, isFullyGrown, goToStage, advanceAt]);
@@ -886,7 +884,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
   // 지금 줄 수 없는 이유. 말없이 막히면 고장으로 읽힌다
   const supplyBlockedReason = (kind) => {
     const name = resourceMissions[kind].name;
-    if (supplyLocked(kind)) return `지금은 꽃이 ${withJosa(name, '을', '를')} 받을 수 없어요. 그릇에 모아 두면 다음 단계에 줄 수 있어요`;
+    if (supplyLocked(kind)) return `지금 꽃에게는 ${withJosa(name, '이', '가')} 필요하지 않아요. 모아 두면 다음 단계에 줄 수 있어요`;
     if (isGrowing) return `${waitingText}. 그때부터 다시 줄 수 있어요`;
     if (supplyDone(kind)) return `이번 단계에는 ${withJosa(name, '을', '를')} 이미 줬어요. 다음 단계에 또 줄 수 있어요`;
     if (suppliedToday(kind)) return `오늘은 ${withJosa(name, '을', '를')} 이미 줬어요. 내일 다시 줄 수 있어요`;
@@ -924,9 +922,8 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     if (doneMissions[kind].includes(id)) return;
     const item = resourceMissions[kind].items.find((entry) => entry.id === id);
     if (!item) return;
-    // 모든 미션이 같은 인증 창을 쓴다. AI 판정 여부는 창 안에서 갈린다
-    if (kind === 'air' && id === 'meditate') setMeditationOpen(true);
-    else setOpenVerify({ kind, item });
+    // 모든 미션이 같은 인증 창을 쓴다(1분 명상도 같은 타이머 창). AI 판정 여부는 창 안에서 갈린다
+    setOpenVerify({ kind, item });
   };
 
 
@@ -1177,18 +1174,12 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     return () => cancelAnimationFrame(animId);
   }, [isSunActive, isWindActive]);
 
-  // 개발자 모드: 1을 누르면 열려 있는 미션 창(사진/명상) 또는 미션 목록의 다음 미션이 완료된다
+  // 개발자 모드: 1을 누르면 열려 있는 미션 창 또는 미션 목록의 다음 미션이 완료된다
   useEffect(() => {
     if (!DEV_KEYS) return undefined;
     const onKey = (e) => {
       if (e.repeat || e.key !== '1') return;
       if (e.target.closest?.('input, textarea, select')) return;
-      if (meditationOpen) {
-        e.preventDefault();
-        if (!doneMissions.air.includes('meditate')) toggleMission('air', 'meditate');
-        setMeditationOpen(false);
-        return;
-      }
       if (openVerify) {
         e.preventDefault();
         const { kind, item } = openVerify;
@@ -1206,7 +1197,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openMission, meditationOpen, openVerify, doneMissions, missionSlate, stage]);
+  }, [openMission, openVerify, doneMissions, missionSlate, stage]);
 
   useEffect(() => {
     if (!badgeNotice) return undefined;
@@ -1740,12 +1731,12 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
                 </ul>
                 <p className="mission-hint" role="status">
                   {supplyLocked(openMission)
-                    ? `지금은 꽃이 ${withJosa(name, '을', '를')} 받을 수 없어요. 그릇에 모아 두면 다음 단계에 줄 수 있어요`
+                    ? `지금 꽃에게는 ${withJosa(name, '이', '가')} 필요하지 않아요. 모아 두면 다음 단계에 줄 수 있어요`
                     : exp >= 99
-                    ? `${withJosa(name, '이', '가')} 가득 찼어요! ${name} 뱃지를 눌러 꽃에게 ${withJosa(name, '을', '를')} 주세요`
+                    ? `${withJosa(name, '이', '가')} 가득 찼어요. 위의 ${withJosa(name, '을', '를')} 눌러 꽃에게 주세요`
                     : filling
                     ? `${withJosa(name, '이', '가')} 차오르고 있어요…`
-                    : `미션을 하나 완수할 때마다 ${withJosa(name, '이', '가')} 한 칸씩 차올라요`}
+                    : `미션을 하나 마칠 때마다 ${withJosa(name, '이', '가')} 한 칸씩 차올라요`}
                 </p>
               </div>
             </motion.section>
@@ -1786,7 +1777,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
                   );
                 })}
               </ul>
-              <p className="mission-hint">뱃지를 누르면 그 요소의 미션을 볼 수 있어요</p>
+              <p className="mission-hint">위의 물·햇빛·공기·흙을 누르면 미션을 더 볼 수 있어요</p>
             </div>
           </motion.section>
         ) : null}
@@ -2539,13 +2530,6 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       )}
       {view === 'missions' && children}
       <MissionSaveContext.Provider value={completionError}>
-      {meditationOpen && <MeditationMission
-        onClose={() => setMeditationOpen(false)}
-        onComplete={() => {
-          const completed = doneMissions.air.includes('meditate') || toggleMission('air', 'meditate');
-          if (completed) setMeditationOpen(false);
-          return completed;
-        }} />}
       {openVerify && <MissionVerify
         key={`${openVerify.kind}-${openVerify.item.id}`}
         userId={userId}

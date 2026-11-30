@@ -208,7 +208,7 @@ export function createGardenSync({ userId, repository, storage, onChange = () =>
       cache.completions = [...(cache.completions || []), metadata];
       if (!cache.pending) cache.pending = pendingFor(state);
       // One storage write contains BOTH the reward and its completion record.
-      if (!persist()) { cache = previous; emit(); throw new Error('기기에 저장하지 못했어요. 저장공간을 확인한 뒤 다시 눌러주세요.'); }
+      if (!persist()) { cache = previous; emit(); throw new Error('기기에 저장하지 못했어요. 저장공간을 확인한 뒤 다시 눌러 주세요.'); }
       emit();
     },
     flush,

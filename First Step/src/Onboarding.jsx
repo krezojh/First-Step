@@ -4,10 +4,10 @@ import './onboarding.css';
 import Wordmark from './components/BrandMark.jsx';
 import { CONSENT_DOCUMENTS as TERMS, CONSENT_VERSION } from '../shared/consents.js';
 
+// 미션을 가르는 환경은 지금 창문뿐이다. 햇빛 드는 공간·화분은 이어지는 미션이 없어 묻지 않는다
+// (예전에 고른 값은 shared/onboardingState.js가 그대로 받아 준다)
 const ENVIRONMENT_OPTIONS = [
   { id: 'window', label: '바깥을 볼 수 있는 창문', symbol: '▱' },
-  { id: 'sunlight', label: '햇빛이 들어오는 공간', symbol: '☀' },
-  { id: 'plant', label: '화분이나 식물', symbol: '⌁' },
 ];
 
 function BrandMark() {
@@ -15,6 +15,8 @@ function BrandMark() {
 }
 
 function BackButton({ onClick, label = '이전 화면' }) {
+  // 첫 화면(약관)에는 돌아갈 곳이 없다
+  if (!onClick) return <span className="onboarding-top-spacer" />;
   return <button className="onboarding-back" type="button" aria-label={label} onClick={onClick}>‹</button>;
 }
 
@@ -52,7 +54,6 @@ export function TermsScreen({ terms, onChange, onContinue, onBack }) {
     <header className="onboarding-top"><BackButton onClick={onBack} /><BrandMark /><span className="onboarding-top-spacer" /></header>
     <Progress current={1} />
     <section className="onboarding-heading">
-      <p>반가워요</p>
       <h1>시작하기 전에<br />꼭 확인해 주세요</h1>
       <span>세 가지 항목 모두 동의가 필요해요.</span>
     </section>
@@ -66,7 +67,7 @@ export function TermsScreen({ terms, onChange, onContinue, onBack }) {
       </div>)}
     </section>
 
-    <p className="onboarding-policy-note">문서 버전 {CONSENT_VERSION} · 변경된 필수 문서는 다시 확인을 요청해요.</p>
+    <p className="onboarding-policy-note">문서 버전 {CONSENT_VERSION}</p>
     <div className="onboarding-actions"><button className="onboarding-primary" type="button" disabled={!allChecked} onClick={onContinue}>동의하고 계속하기</button></div>
     {openTerm && <TermDialog term={openTerm} onClose={() => setOpenTerm(null)} />}
   </main>;
@@ -109,7 +110,6 @@ export function AccountScreen({ initialAccount, initialMode, onAuthenticated, on
     <header className="onboarding-top"><BackButton onClick={onBack} /><BrandMark /><span className="onboarding-top-spacer" /></header>
     <Progress current={2} />
     <section className="onboarding-heading account-heading">
-      <p>{mode === 'signup' ? '처음 오셨군요' : '다시 만나 반가워요'}</p>
       <h1>{mode === 'signup' ? <>나만의 정원을<br />만들어 볼까요?</> : <>이어서 꽃을<br />돌보러 가요</>}</h1>
       <span>{mode === 'signup' ? '계정을 만들면 다음에도 이어서 만날 수 있어요.' : '사용하던 계정으로 돌아오세요.'}</span>
     </section>
@@ -125,7 +125,7 @@ export function AccountScreen({ initialAccount, initialMode, onAuthenticated, on
       <label><span>비밀번호</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} placeholder="8자 이상" /></label>
       {mode === 'signup' && <label><span>비밀번호 확인</span><input type="password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} autoComplete="new-password" placeholder="한 번 더 입력해 주세요" /></label>}
       {error && <p className="account-error" role="alert">{error}</p>}
-      <p className="account-prototype-note">비밀번호는 인증 서비스가 안전하게 처리하며 First Step이 따로 저장하지 않아요.</p>
+      <p className="account-prototype-note">비밀번호는 First Step에 저장되지 않아요.</p>
       <button className="onboarding-primary" type="submit" disabled={submitting}>{submitting ? '확인하고 있어요…' : mode === 'signup' ? '가입하고 계속하기' : '로그인하고 계속하기'}</button>
     </form>
   </main>;
@@ -191,9 +191,8 @@ export function EnvironmentScreen({ initialSelection, onContinue, onBack }) {
     <header className="onboarding-top"><BackButton onClick={onBack} /><BrandMark /><span className="onboarding-top-spacer" /></header>
     <Progress current={3} />
     <section className="onboarding-heading">
-      <p>마지막으로 하나만</p>
-      <h1>집 안에 없는 것을<br />알려주세요</h1>
-      <span>할 수 없는 미션 대신 다른 미션을 준비할게요.<br />여러 개를 골라도 괜찮아요.</span>
+      <h1>집 안에 없는 것을<br />알려 주세요</h1>
+      <span>할 수 없는 미션 대신 다른 미션을 준비할게요.</span>
     </section>
 
     <fieldset className="environment-options">
@@ -206,7 +205,7 @@ export function EnvironmentScreen({ initialSelection, onContinue, onBack }) {
       </label>)}
       <label className={`environment-none${noneSelected ? ' is-selected' : ''}`}>
         <input type="checkbox" checked={noneSelected} onChange={chooseNone} />
-        <strong>해당 없음</strong><span>세 가지 모두 있어요</span><span className="environment-check" aria-hidden="true">✓</span>
+        <strong>해당 없음</strong><span>창문이 있어요</span><span className="environment-check" aria-hidden="true">✓</span>
       </label>
     </fieldset>
 

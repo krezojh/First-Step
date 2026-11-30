@@ -1,4 +1,4 @@
-import { StrictMode, Suspense, lazy, useEffect, useState } from 'react'
+import { StrictMode, Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/nunito/latin-700.css'
 import './index.css'
@@ -37,37 +37,6 @@ import {
 
 const TabApp = lazy(() => import('./TabApp.jsx'))
 
-function IntroScreen({ onStart }) {
-  return (
-    <main className="intro-shell" aria-label="First Step 시작 화면">
-      <section className="intro-hero" aria-hidden="true">
-        <div className="intro-logo">
-          <BrandMark />
-        </div>
-
-        <div className="intro-illustration">
-          <div className="intro-sun-glow" />
-          <img src={introSprout} alt="" />
-        </div>
-      </section>
-
-      <section className="intro-copy">
-        <h1>
-          작은 한 걸음으로<br />
-          나의 꽃을 피워요
-        </h1>
-        <p>씨앗 하나와 천천히 시작해요</p>
-      </section>
-
-      <div className="intro-actions">
-        <button className="intro-start-button" type="button" onClick={onStart}>
-          시작하기
-        </button>
-      </div>
-    </main>
-  )
-}
-
 function LoadingScreen() {
   return (
     <main className="loading-shell" aria-label="First Step 로딩 화면" aria-live="polite">
@@ -82,14 +51,16 @@ function LoadingScreen() {
           <span className="loading-dot" />
           <span className="loading-dot" />
         </div>
-        <p className="loading-message">당신의 꽃을 만나러 가는 중이에요.</p>
+        <p className="loading-message">나의 꽃을 만나러 가는 중이에요.</p>
       </div>
     </main>
   )
 }
 
+// 시작 화면은 두지 않는다. 앱을 열면 로그인부터 확인하고(그동안만 로딩 화면),
+// 처음 온 사람은 약관으로, 로그인된 사람은 바로 정원으로 간다
 function RootApp() {
-  const [screen, setScreen] = useState('intro')
+  const [screen, setScreen] = useState('checking')
   const [onboarding, setOnboarding] = useState(() => {
     let storage; try { storage = window.localStorage } catch { /* Use server state. */ }
     prepareLegacyFlowerMigration(storage)
@@ -101,18 +72,8 @@ function RootApp() {
   }, [onboarding])
 
   useEffect(() => onAuthStateChange(event => {
-    if (event === 'SIGNED_OUT') setScreen('intro')
+    if (event === 'SIGNED_OUT') setScreen('account')
   }), [])
-
-  useEffect(() => {
-    if (screen !== 'loading') return undefined
-
-    const timer = window.setTimeout(() => {
-      setScreen('main')
-    }, 3000)
-
-    return () => window.clearTimeout(timer)
-  }, [screen])
 
   const finishAuthentication = async (session, mode, displayName = '', baseState = onboarding) => {
     if (!session?.user) return { error: '로그인 정보를 확인하지 못했어요.' }
@@ -141,7 +102,7 @@ function RootApp() {
         next = { ...next, step: 'environment', environment: null, completedAt: null }
       }
       setOnboarding(next)
-      setScreen(next.completedAt ? 'loading' : 'environment')
+      setScreen(next.completedAt ? 'main' : 'environment')
       return {}
     } catch (error) {
       return { error: `계정은 확인했지만 사용자 정보를 불러오지 못했어요. ${getAuthErrorMessage(error)}` }
@@ -199,20 +160,28 @@ function RootApp() {
         completedAt: completed.completedAt,
       })
       setOnboarding(completed)
-      setScreen('loading')
+      setScreen('main')
       return {}
     } catch (error) {
       return { error: `설문을 저장하지 못했어요. ${getAuthErrorMessage(error)}` }
     }
   }
 
+  // 열자마자 한 번만 확인한다(개발 모드의 StrictMode가 두 번 부르는 것도 막는다)
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    start()
+  }, [])
+
   const handleSignOut = async () => {
-    try { await signOut() } catch { /* The local screen still returns to the start. */ }
-    setScreen('intro')
+    try { await signOut() } catch { /* The local screen still returns to the login. */ }
+    setScreen('account')
   }
 
-  if (screen === 'intro') {
-    return <IntroScreen onStart={start} />
+  if (screen === 'checking') {
+    return <LoadingScreen />
   }
 
   if (screen === 'terms') {
@@ -226,7 +195,6 @@ function RootApp() {
         if (session) await finishAuthentication(session, 'login', '', accepted)
         else setScreen('account')
       }}
-      onBack={() => setScreen('intro')}
     />
   }
 
@@ -255,7 +223,7 @@ function RootApp() {
       onCheck={async () => {
         try {
           const session = await getCurrentSession()
-          if (!session) return { error: '아직 인증을 확인하지 못했어요. 메일의 링크를 먼저 눌러주세요.' }
+          if (!session) return { error: '아직 인증을 확인하지 못했어요. 메일의 링크를 먼저 눌러 주세요.' }
           return finishAuthentication(session, 'signup')
         } catch (error) {
           return { error: getAuthErrorMessage(error) }
@@ -276,13 +244,9 @@ function RootApp() {
     />
   }
 
-  if (screen === 'loading') {
-    return <LoadingScreen />
-  }
-
   return (
     <div className="app-enter">
-      <Suspense fallback={<LoadingScreen />}><TabApp userId={onboarding.account?.userId || null} unavailableEnvironment={onboarding.environment || []} onSignOut={handleSignOut} /></Suspense>
+      <Suspense fallback={<LoadingScreen />}><TabApp userId={onboarding.account?.userId || null} displayName={onboarding.account?.displayName || ''} unavailableEnvironment={onboarding.environment || []} onSignOut={handleSignOut} /></Suspense>
     </div>
   )
 }
