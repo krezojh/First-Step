@@ -3,8 +3,8 @@ import { createMissionRecordId } from './missionHistory.js';
 import { growthStorageKey } from './userFlower.js';
 
 export const GARDEN_KINDS = ['water', 'sun', 'air', 'soil'];
-// 대표 그림과 경과 시간표. 첫 싹은 즉시 트고, 그 뒤로는 그림 한 장에
-// 한두 시간이 걸려 성장이 들를 때마다 달라져 있는 것이 된다.
+// 대표 그림과 기다리는 시간표. 첫 싹은 즉시 트고, 그 뒤 단계들은
+// 몇 시간을 기다려야 대표 그림이 나타난다.
 import { STAGE_FRAME, GROWTH_HOURS } from './gardenRules.js';
 export { STAGE_FRAME, GROWTH_HOURS } from './gardenRules.js';
 const mapKinds = fn => Object.fromEntries(GARDEN_KINDS.map(kind => [kind, fn(kind)]));
@@ -32,12 +32,25 @@ export function validGarden(value) {
       // 이 칸이 없던 때 저장된 정원도 그대로 받아들인다
       && (value.lastSupplyAt === undefined || timestamp(value.lastSupplyAt?.[kind] ?? null)));
 }
-export function frameAt(stage, startedAt, now = Date.now()) {
-  const from = STAGE_FRAME[stage - 1] ?? 0;
-  const to = STAGE_FRAME[stage] ?? from;
+// 단계를 넘은 뒤 기다림이 끝나는 시각. 기다림이 없는 단계면 null
+export function growthEndsAt(stage, startedAt) {
   const hours = GROWTH_HOURS[stage - 1] ?? 0;
-  if (hours <= 0 || startedAt === null) return to;
-  return Math.min(to, from + Math.max(0, Math.floor((now - startedAt) / (hours * 3600000 / (to - from)))));
+  if (stage <= 0 || hours <= 0 || startedAt === null) return null;
+  return startedAt + hours * 3600000;
+}
+// 지금 보일 그림 번호.
+//  - 단계를 넘고 기다리는 동안에는 새 대표 그림 바로 앞 장에 머문다. 대표 그림은 기다림이 끝나야 보인다.
+//    기기 시계가 거꾸로 가도 같은 장에 머물 뿐 더 내려가지 않는다
+//  - 다 자란 뒤에는 이번 단계에 준 만큼(progress 0~1) 다음 대표 그림 쪽으로 한 장씩 나아간다.
+//    다음 대표 그림은 그 단계를 넘은 뒤를 위해 아껴 둔다
+export function frameAt(stage, startedAt, now = Date.now(), progress = 0) {
+  const here = STAGE_FRAME[stage] ?? 0;
+  const endsAt = growthEndsAt(stage, startedAt);
+  if (endsAt !== null && now < endsAt) return Math.max(STAGE_FRAME[stage - 1] ?? 0, here - 1);
+  const next = STAGE_FRAME[stage + 1];
+  if (next === undefined) return here;
+  const step = Math.floor(Math.max(0, Math.min(1, progress)) * (next - here));
+  return Math.min(next - 1, here + step);
 }
 // Older versions only saved an animation timer. Other lost values cannot be inferred
 // from all-time mission history, since those rewards may already have been consumed.
@@ -195,7 +208,7 @@ export function createGardenSync({ userId, repository, storage, onChange = () =>
       cache.completions = [...(cache.completions || []), metadata];
       if (!cache.pending) cache.pending = pendingFor(state);
       // One storage write contains BOTH the reward and its completion record.
-      if (!persist()) { cache = previous; emit(); throw new Error('기기에 저장하지 못했어요. 저장공간을 확인한 뒤 다시 눌러주세요.'); }
+      if (!persist()) { cache = previous; emit(); throw new Error('기기에 저장하지 못했어요. 저장공간을 확인한 뒤 다시 눌러 주세요.'); }
       emit();
     },
     flush,

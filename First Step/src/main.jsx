@@ -35,9 +35,10 @@ import {
 
 const TabApp = lazy(() => import('./TabApp.jsx'))
 
+// 시작 화면은 두지 않는다. 앱을 열면 로그인부터 확인하고(그동안만 로딩 화면),
+// 처음 온 사람은 약관으로, 로그인된 사람은 바로 정원으로 간다
 function RootApp() {
-  const [screen, setScreen] = useState('loading')
-  const startupStarted = useRef(false)
+  const [screen, setScreen] = useState('checking')
   const [onboarding, setOnboarding] = useState(() => {
     let storage; try { storage = window.localStorage } catch { /* Use server state. */ }
     prepareLegacyFlowerMigration(storage)
@@ -106,13 +107,6 @@ function RootApp() {
     }
   }
 
-  // StrictMode replays effects in development; initialize once per mount.
-  useEffect(() => {
-    if (startupStarted.current) return
-    startupStarted.current = true
-    void start()
-  }, [])
-
   const submitAccount = async credentials => {
     try {
       if (credentials.mode === 'signup') {
@@ -152,9 +146,21 @@ function RootApp() {
     }
   }
 
+  // 열자마자 한 번만 확인한다(개발 모드의 StrictMode가 두 번 부르는 것도 막는다)
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    start()
+  }, [])
+
   const handleSignOut = async () => {
-    try { await signOut() } catch { /* The local screen still returns to the start. */ }
+    try { await signOut() } catch { /* The local screen still returns to the login. */ }
     setScreen('account')
+  }
+
+  if (screen === 'checking') {
+    return <LoadingScreen />
   }
 
   if (screen === 'terms') {
@@ -196,7 +202,7 @@ function RootApp() {
       onCheck={async () => {
         try {
           const session = await getCurrentSession()
-          if (!session) return { error: '아직 인증을 확인하지 못했어요. 메일의 링크를 먼저 눌러주세요.' }
+          if (!session) return { error: '아직 인증을 확인하지 못했어요. 메일의 링크를 먼저 눌러 주세요.' }
           return finishAuthentication(session, 'signup')
         } catch (error) {
           return { error: getAuthErrorMessage(error) }
@@ -217,13 +223,9 @@ function RootApp() {
     />
   }
 
-  if (screen === 'loading') {
-    return <LoadingScreen />
-  }
-
   return (
     <div className="app-enter">
-      <Suspense fallback={<LoadingScreen />}><TabApp userId={onboarding.account?.userId || null} unavailableEnvironment={onboarding.environment || []} onSignOut={handleSignOut} /></Suspense>
+      <Suspense fallback={<LoadingScreen />}><TabApp userId={onboarding.account?.userId || null} displayName={onboarding.account?.displayName || ''} unavailableEnvironment={onboarding.environment || []} onSignOut={handleSignOut} /></Suspense>
     </div>
   )
 }

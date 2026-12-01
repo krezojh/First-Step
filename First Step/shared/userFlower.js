@@ -72,7 +72,7 @@ export function createFlowerRepository(client) {
       return record;
     },
     async change(userId, flowerId) {
-      if (!FLOWER_IDS.includes(flowerId)) throw new Error('꽃을 다시 골라주세요.');
+      if (!FLOWER_IDS.includes(flowerId)) throw new Error('꽃을 다시 골라 주세요.');
       const { data, error } = await client.from('user_flowers').update({ flower_id: flowerId })
         .eq('user_id', userId).select('*').single();
       if (error) throw error;

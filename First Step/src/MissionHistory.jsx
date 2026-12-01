@@ -56,10 +56,10 @@ export default function MissionHistory({ userId, records, loading, error, retryi
   }, []);
   return <section className="fs-history" aria-labelledby="mission-history-title">
     <h2 id="mission-history-title">완료한 미션</h2>
-    <p className="fs-history-note">미션 정보는 계정에, 인증 사진은 이 기기에 보관돼요.</p>
-    {error && <div className="fs-history-error" role="alert"><p>기록을 저장하거나 불러오지 못했어요. 새로고침하기 전에 다시 시도해 주세요.</p><button type="button" onClick={onRetry} disabled={retrying}>{retrying ? '저장 중…' : '다시 시도하기'}</button></div>}
+    <p className="fs-history-note">사진은 이 기기에만 저장돼요.</p>
+    {error && <div className="fs-history-error" role="alert"><p>기록을 저장하거나 불러오지 못했어요. 다시 시도해 주세요.</p><button type="button" onClick={onRetry} disabled={retrying}>{retrying ? '저장 중…' : '다시 시도하기'}</button></div>}
     {loading && <p role="status">기록을 불러오고 있어요…</p>}
-    {!loading && records.length === 0 && <p className="fs-history-empty">아직 완료한 미션이 없어요.<br />작은 미션을 마치면 이곳에 기억이 쌓여요.</p>}
+    {!loading && records.length === 0 && <p className="fs-history-empty">아직 완료한 미션이 없어요.<br />미션을 마치면 여기에 쌓여요.</p>}
     <div className="fs-history-days">{groups.map(group => <section className="fs-history-day" key={group.key} aria-labelledby={`history-day-${group.key}`}>
       <h3 id={`history-day-${group.key}`}>{group.label}</h3>
       <ol className="fs-history-list">{group.records.map(record => <li key={record.id} className="fs-history-card" style={resourceThemeStyle(record.kind)}>

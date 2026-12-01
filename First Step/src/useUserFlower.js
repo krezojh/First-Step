@@ -21,7 +21,7 @@ export default function useUserFlower(userId) {
     setLoading(true);
     setError('');
     (async () => {
-      if (!userId) throw new Error('다시 로그인한 뒤 꽃을 만나주세요.');
+      if (!userId) throw new Error('다시 로그인한 뒤 꽃을 만나 주세요.');
       const repo = repository();
       let saved = await repo.load(userId);
       const legacy = readLegacyFlower(deviceStorage(), userId);
@@ -43,7 +43,7 @@ export default function useUserFlower(userId) {
       // A saved account flower can still be visited offline. Never start a new
       // acquisition if the server lookup failed and there is no owned cache.
       setRecord(readUserFlower(deviceStorage(), userId));
-      setError(userId ? loadError : '다시 로그인한 뒤 꽃을 만나주세요.');
+      setError(userId ? loadError : '다시 로그인한 뒤 꽃을 만나 주세요.');
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [userId, revision]);
@@ -69,7 +69,7 @@ export default function useUserFlower(userId) {
       if (active.current) { setRecord(saved); setError(''); }
       return true;
     } catch {
-      if (active.current) setError('꽃을 저장하지 못했어요. 연결을 확인한 뒤 다시 골라주세요.');
+      if (active.current) setError('꽃을 저장하지 못했어요. 연결을 확인한 뒤 다시 골라 주세요.');
       return false;
     } finally {
       pending.current = null;

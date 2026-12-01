@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { SUPPLY_SECONDS } from '../../../shared/gardenRules.js';
 
 const hatchCrayon = (ctx, shape, color, gap = 5, lineWidth = 1.3) => {
   ctx.save();
@@ -336,8 +337,12 @@ export default function useResourceCanvases({ sunCanvas, isChargingSunRef, isSun
     const height = 104;
     let frameCount = 0;
     let animId;
+    let lastTime = performance.now();
 
-    const animateSoil = () => {
+    const animateSoil = (now = performance.now()) => {
+      // 화면 주사율(60Hz·120Hz)과 상관없이 같은 시간에 비워지도록 경과 시간으로 줄인다
+      const dt = Math.min(100, Math.max(0, now - lastTime));
+      lastTime = now;
       ctx.clearRect(0, 0, width, height);
 
       const MAX_VOL = 8800;
@@ -403,8 +408,10 @@ export default function useResourceCanvases({ sunCanvas, isChargingSunRef, isSun
       }
 
       if (isSoilActive) {
+        // 가득 찬 흙(칸마다 MAX_VOL / width)이 SUPPLY_SECONDS 만에 다 꽃으로 올라간다
+        const step = (MAX_VOL / width) * dt / (SUPPLY_SECONDS * 1000);
         for (let i = 0; i < width; i++) {
-          soilTerrainCols.current[i] = Math.max(0, soilTerrainCols.current[i] - 0.35);
+          soilTerrainCols.current[i] = Math.max(0, soilTerrainCols.current[i] - step);
         }
         let currentVol = 0;
         for (let i = 0; i < width; i++) {
