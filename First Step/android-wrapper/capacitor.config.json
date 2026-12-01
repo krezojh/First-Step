@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.krezojh.firststep",
+  "appName": "First Step",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost"
+  }
+}

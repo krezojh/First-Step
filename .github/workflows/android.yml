@@ -1,0 +1,55 @@
+name: Build First Step Android
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'First Step/android-wrapper/**'
+      - 'First Step/scripts/android.mjs'
+      - 'First Step/package.json'
+      - 'First Step/package-lock.json'
+      - 'First Step/src/**'
+      - 'First Step/shared/**'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'First Step/android-wrapper/**'
+      - 'First Step/scripts/android.mjs'
+      - 'First Step/package.json'
+      - 'First Step/package-lock.json'
+      - 'First Step/src/**'
+      - 'First Step/shared/**'
+      - '.github/workflows/android.yml'
+permissions:
+  contents: read
+jobs:
+  debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: First Step
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: First Step/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: npm ci
+      - run: npm run android:setup
+      - run: npm run android:apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: first-step-debug-apk
+          path: First Step/android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
