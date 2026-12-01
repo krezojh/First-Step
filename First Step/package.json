@@ -17,7 +17,11 @@
     "check:criteria": "node --env-file-if-exists=.env.local scripts/check-criteria.mjs",
     "photo:quality": "node scripts/photo-quality.mjs",
     "test:stickers": "node scripts/check-stickers-browser.mjs",
-    "dev:stickers": "node scripts/preview-stickers.mjs"
+    "dev:stickers": "node scripts/preview-stickers.mjs",
+    "android:setup": "npm install --prefix android-wrapper",
+    "android:sync": "npm run build && node scripts/android.mjs sync",
+    "android:open": "npm run android:sync && node scripts/android.mjs open",
+    "android:apk": "npm run android:sync && node scripts/android.mjs apk"
   },
   "dependencies": {
     "@fontsource/nunito": "^5.3.0",

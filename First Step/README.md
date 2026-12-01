@@ -1,6 +1,6 @@
 # First Step
 
-React + Vite로 만드는 모바일 중심 꽃 돌봄 앱입니다. 계정별 꽃·정원·미션 정보를 Supabase에 저장하고 오프라인 변경은 기기에 먼저 보관합니다. 이 저장소의 앱은 웹 소스가 기준이며 Android 네이티브 프로젝트는 포함하지 않습니다. 최신 main 기반 APK 빌드 및 배포는 별도 작업입니다.
+React + Vite로 만드는 모바일 중심 꽃 돌봄 앱입니다. 계정별 꽃·정원·미션 정보를 Supabase에 저장하고 오프라인 변경은 기기에 먼저 보관합니다. 웹 소스를 원본으로 유지하며 별도 Capacitor Android 래퍼에서 APK를 빌드할 수 있습니다. 생성된 Android 프로젝트는 로컬/CI에서 관리합니다.
 
 ## 현재 버전 (2026년 12월 1일)
 
@@ -9,6 +9,10 @@ React + Vite로 만드는 모바일 중심 꽃 돌봄 앱입니다. 계정별 �
 ## 실행
 
 Node.js 24 이상에서 이 폴더를 열고 npm ci를 실행한 다음 .env.example을 .env.local로 복사해 설정하고 npm run dev로 시작합니다. 사진 인증에는 로그인과 현재 버전의 동의 이력이 필요합니다. AI 키에는 VITE_ 접두사를 붙이지 마세요.
+
+## Android APK
+
+기존 웹 실행과 별도로 `npm run android:setup` 후 `npm run android:apk`를 실행합니다. 자세한 환경 설정·앱 ID·알림·배포 조건은 [Android 빌드 안내](docs/ANDROID.md)를 참고하세요.
 
 ## 검증
 
