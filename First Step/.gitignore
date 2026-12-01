@@ -5,3 +5,7 @@ dist/
 test-results/
 .vite/
 *.local
+
+# Generated native wrapper and copied Vite build
+android-wrapper/android/
+android-wrapper/www/
