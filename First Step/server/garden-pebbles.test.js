@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { SLOTS, BLOOM_PEBBLES, pebblesFrom } from '../src/features/garden/pebbles.js';
 import { earnsPebble, pebbleKindsFor, EMPTY_COUNTS } from '../shared/gardenRules.js';
 
-test('꽃이 반응하지 않는 공급에만 돌이 놓여, 만개까지 11개다', () => {
+test('꽃이 반응하지 않는 공급에만 돌이 놓여, 만개까지 15개다', () => {
   for (const flower of ['crocus', 'daisy', 'anemone']) {
     const counts = [0, 1, 2, 3, 4, 5].map((stage) => pebbleKindsFor(stage, EMPTY_COUNTS, flower).length);
-    assert.deepEqual(counts, [0, 0, 2, 4, 7, 11], flower);
+    assert.deepEqual(counts, [0, 0, 2, 4, 9, 15], flower);
   }
   assert.equal(pebbleKindsFor(5, EMPTY_COUNTS, 'crocus').length, BLOOM_PEBBLES);
 });
@@ -23,8 +23,8 @@ test('씨앗 단계와 단계를 마치는 공급, 그림이 넘어가는 공급
   assert.equal(earnsPebble(1, { ...EMPTY_COUNTS, soil: 1 }, 'soil', 'crocus'), true);
 });
 
-test('돌은 연달아 놓이지 않는다', () => {
-  // 반개(8번): 그림이 한 장만 넘어가 조용한 공급이 길게 이어져도 하나 걸러 하나
+test('꽃이 그대로인 공급은 연달아 와도 모두 돌을 받는다', () => {
+  // 반개(8번): 그림이 1·4번째 뒤가 아니라 4·8번째에 넘어가, 나머지 여섯 번은 모두 조용하다
   let given = { ...EMPTY_COUNTS };
   const order = ['water', 'air', 'sun', 'soil', 'water', 'air', 'sun', 'water'];
   const got = order.map((kind) => {
@@ -32,8 +32,7 @@ test('돌은 연달아 놓이지 않는다', () => {
     given = { ...given, [kind]: given[kind] + 1 };
     return earned;
   });
-  for (let i = 1; i < got.length; i += 1) assert.ok(!(got[i] && got[i - 1]), `${i}번째에 연달아 놓였다`);
-  assert.equal(got.filter(Boolean).length, 4);
+  assert.deepEqual(got, [true, true, true, false, true, true, true, false]);
 });
 
 test('돌 사이는 넉넉히 비어 있고, 한 송이 몫은 휴대폰 화면 가운데 폭 안에 놓인다', () => {

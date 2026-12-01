@@ -6,6 +6,8 @@ import Dialog from './components/Dialog.jsx';
 import { deviceStorage, readContent, writeContent } from '../shared/localMissionContent.js';
 import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 import { resourceThemeStyle } from '../shared/resourceThemes.js';
+import { useCamera, useCharging } from './cameraStream.js';
+import { createAutoShutter, sharpness, toGray } from '../shared/streamDetect.js';
 
 // 인증 창 모음. 모든 미션이 같은 작은 창을 쓴다.
 // 설명은 미션마다 다르고(RESOURCE_MISSIONS의 guide), 인증 방식만 창의 내용을 바꾼다.
@@ -138,13 +140,38 @@ function Judged({ status, message }) {
 
 // ── 사진 · 화면 캡처 ────────────────────────────────────────────
 // 버튼은 하나다. 누르면 기기가 촬영과 보관함 중에 고르게 해 주고, 올리면 바로 판독한다.
-// 통과하면 한 번 더 누르게 하지 않는다. 결과만 잠깐 보여 주고 그대로 닫는다
+// 통과하면 한 번 더 누르게 하지 않는다. 결과만 잠깐 보여 주고 그대로 닫는다.
+//
+// 카메라 스트림(mission.stream, 없으면 판정이 있는 사진 미션은 'auto'):
+//   auto      비추다 멈추면 또렷한 한 장을 골라 AI 판정에 보낸다(자동 셔터). 판정 기준은 사진 올리기와 같다
+//   charge    카메라 없이 충전 중인지 본다. 충전기를 꽂으면 끝난다
+//   off       카메라를 켜지 않는다(마음에 드는 것처럼 고르는 일 자체가 미션일 때)
+// 카메라가 켜지면 앨범에서 고를 수 없다(예전 사진, 퍼온 사진을 막는다). 카메라를 못 쓸 때만 사진 올리기가 열린다.
+// 화면 캡처도 받는 미션(photoOrCapture)은 캡처를 앨범에서 골라야 하니 늘 올릴 수 있다
+const VIDEO = { ...SHOT, height: 220, background: '#1d2a2c' };
+const streamModeOf = (mission, judge) => {
+  if (mission.stream === 'off') return null;
+  if (mission.stream) return mission.stream;
+  return (mission.verify === 'photo' || mission.verify === 'photoOrCapture') && judge ? 'auto' : null;
+};
+
 export function ShotMission({ kind, mission, onDone, onClose }) {
   const { judge, status, setStatus, message, setMessage, verify, notice, tries, settled } = useJudge(kind, mission);
+  const mode = streamModeOf(mission, judge);
   const [photo, setPhoto] = useState(null);
+  const [uploaded, setUploaded] = useState(false);
+  const [streamNote, setStreamNote] = useState('');
+  // 개발 서버에서만: 자동 셔터가 왜 안 찍는지 보이게 상태와 숫자를 띄운다
+  const [debug, setDebug] = useState('');
+  const debugTickRef = useRef(0);
   const fileRef = useRef(null);
   const pickRef = useRef(0);
   const leavingRef = useRef(false);
+  const statusRef = useRef(status);
+  const doneRef = useRef(false);
+  const shutterRef = useRef(null);
+  if (!shutterRef.current) shutterRef.current = createAutoShutter();
+  useEffect(() => { statusRef.current = status; }, [status]);
   useEffect(() => () => { pickRef.current++; }, []);
   const busy = status === 'preparing' || status === 'checking';
   const upload = () => { if (!busy) fileRef.current?.click(); };
@@ -154,6 +181,7 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
     event.target.value = '';
     if (!file) return;
     const turn = ++pickRef.current;
+    setUploaded(true);
     setMessage(''); setStatus('preparing');
     try {
       const image = await preparePhoto(file);
@@ -170,27 +198,86 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
 
   // 판정이 끝났으면 떠날 차례다. 통과하면 결과 문구를 읽을 틈만 두고 닫고,
   // 판정이 없는 미션은 사진이 준비되는 대로 닫는다
-  const leaving = settled || status === 'ready';
+  const leaving = settled || status === 'ready' || status === 'streamed';
   useEffect(() => {
     if (!leaving || leavingRef.current) return;
     leavingRef.current = true;
-    const timer = setTimeout(() => onDone(photo), judge ? 1200 : 300);
+    const timer = setTimeout(() => onDone(photo), judge || status === 'streamed' ? 1200 : 300);
     return () => clearTimeout(timer);
   }, [leaving]);
 
+  // ── 카메라 ──
+  const usesCamera = mode === 'auto';
+  const cameraOn = usesCamera && !leaving && !uploaded;
+  // 자동 셔터나 '지금 찍기'로 고른 한 장을 판정에 보낸다
+  const shoot = () => {
+    if (!judge || statusRef.current === 'checking' || doneRef.current) return;
+    const frame = camera.capture();
+    if (!frame) return;
+    setPhoto(frame);
+    verify(frame);
+  };
+  const onSample = (image, t) => {
+    if (doneRef.current || statusRef.current === 'checking') return;
+    const gray = toGray(image.data);
+    const sharp = sharpness(gray, image.width, image.height);
+    const result = shutterRef.current.push({ t, gray, sharp });
+    if (import.meta.env.DEV && (debugTickRef.current++ % 4 === 0 || result === 'shoot')) {
+      const diff = shutterRef.current.lastDiff;
+      setDebug(`[개발] ${result} · 흔들림 ${Number.isFinite(diff) ? diff.toFixed(1) : '-'}(10 이하) · 또렷함 ${sharp.toFixed(0)}(12 이상) · 보낸 수 ${shutterRef.current.shots}`);
+    }
+    if (result === 'shoot') shoot();
+    if (result === 'exhausted') setStreamNote('자동으로는 더 보내지 않아요. 아래 버튼으로 찍거나 올려 주세요.');
+  };
+  const camera = useCamera({ active: cameraOn, onSample });
+
+
+  // ── 충전 ──
+  const charging = useCharging(mode === 'charge' && !leaving && !uploaded);
+  useEffect(() => {
+    if (mode !== 'charge' || leaving || uploaded || doneRef.current) return;
+    if (charging === true) {
+      doneRef.current = true;
+      setMessage('충전 중이에요.');
+      setStatus('streamed');
+    } else if (charging === false) {
+      setStreamNote('충전기를 꽂으면 저절로 끝나요.');
+    }
+  }, [charging]);
+
   const label = mission.verify === 'capture' || judge?.uploadOnly ? '캡처' : '사진';
+  const live = cameraOn && camera.state === 'live';
+  // 비디오 요소는 카메라를 쓰는 동안 늘 붙여 둔다(떼었다 붙이면 영상이 끊긴다). 판정 중에는 보낸 장면을 대신 보여 준다
+  const showVideo = cameraOn && (camera.state === 'live' || camera.state === 'starting') && status !== 'checking';
+  const hint = '찍을 것을 비추고 잠깐 멈추면 저절로 찍혀요.';
+  const cameraNote = !cameraOn ? ''
+    : camera.state === 'starting' ? '카메라를 켜고 있어요…'
+    : camera.state === 'denied' || camera.state === 'unsupported' ? '카메라를 쓸 수 없어요. 사진을 올려 주세요.'
+    : streamNote || hint;
 
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
-      {photo && <img src={photo} alt="" style={SHOT} />}
+      {cameraOn && (
+        <video ref={camera.videoRef} muted playsInline autoPlay aria-label="카메라 화면"
+          style={{ ...VIDEO, display: showVideo ? 'block' : 'none' }} />
+      )}
+      {!showVideo && photo && <img src={photo} alt="" style={SHOT} />}
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp"
         hidden onChange={pick} />
-      <p style={NOTE}>{notice}</p>
+      {cameraNote && !leaving && <p style={STATUS} aria-live="polite">{cameraNote}</p>}
+      {import.meta.env.DEV && cameraOn && debug && <p style={{ ...NOTE, fontFamily: 'monospace' }}>{debug}</p>}
+      {mode === 'charge' && streamNote && !leaving && <p style={STATUS} aria-live="polite">{streamNote}</p>}
+      <p style={NOTE}>{usesCamera ? `카메라 화면은 이 기기 밖으로 나가지 않아요. ${judge ? notice : ''}` : notice}</p>
       <Judged status={status} message={message} />
 
-      {!leaving && (
-        <button type="button" style={PRIMARY} disabled={busy} onClick={upload}>
-          {busy ? '확인 중…' : photo ? `${label} 다시 올리기` : `${label} 올리기`}
+      {live && judge && !leaving && (
+        <button type="button" style={PRIMARY} disabled={busy} onClick={shoot}>
+          {busy ? '확인 중…' : '지금 찍기'}
+        </button>
+      )}
+      {!leaving && (!cameraOn || mission.verify === 'photoOrCapture' || camera.state === 'denied' || camera.state === 'unsupported') && (
+        <button type="button" style={live ? BTN : PRIMARY} disabled={busy} onClick={upload}>
+          {busy && !live ? '확인 중…' : photo && uploaded ? `${label} 다시 올리기` : `${label} 올리기`}
         </button>
       )}
       {tries >= 2 && !leaving && (

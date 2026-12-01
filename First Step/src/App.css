@@ -37,6 +37,8 @@
 .growth-notice strong { font-size: 20px; font-weight: 800; letter-spacing: -0.4px; }
 .growth-notice span { font-size: 14px; line-height: 1.6; }
 @media (prefers-reduced-motion: reduce) { .growth-notice { transition: none; } }
+/* 누를 것 없이 잠깐 떴다 사라지는 단계 안내. 위쪽 요소 띠(86px에서 시작해 약 80px)와 그늘이 겹치지 않게 그 아래에 띄운다 */
+.growth-notice-quiet { top: calc(196px + env(safe-area-inset-top, 0px)); cursor: default; pointer-events: none; }
 .garden-message { position: absolute; bottom: 16px; left: 12px; right: 12px; text-align: center; z-index: 15; color: #fff; text-shadow: 0 1px 6px #12231c; font-size: 13px; pointer-events: none; }
 /* 뱃지 층은 DOM에서 한 자리에만 있고, 탭에 따라 위치와 크기만 바뀐다.
    그래야 캔버스가 다시 마운트되지 않아 햇빛·공기 모션이 두 탭에서 똑같이 이어진다 */

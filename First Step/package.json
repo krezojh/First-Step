@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:phone": "vite --host --mode phone",
     "build": "vite build",
     "lint": "oxlint --deny-warnings",
     "test": "node --test --test-concurrency=1",
@@ -30,6 +31,7 @@
     "@electric-sql/pglite": "^0.5.12",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
     "@vitejs/plugin-react": "^6.0.4",
     "fake-indexeddb": "^6.2.7",
     "oxlint": "^1.75.0",

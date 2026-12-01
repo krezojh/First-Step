@@ -45,8 +45,8 @@ export const supplyProgress = (stage, given, flowerKey) => {
 // 공급했는데 꽃이 당장 아무 반응이 없을 때만, 그 요소의 조약돌을 화단에 하나 놓는다.
 //  - 꽃 그림이 한 장 넘어가는 공급, 단계 몫을 다 채워 기다림·맞이가 시작되는 공급은
 //    그 자체로 반응이 보이니 돌을 주지 않는다. 씨앗 단계의 두 번은 둘 다 반응이 보인다.
-//  - 바로 앞 공급이 돌을 받았다면 이번에는 주지 않는다. 방금 반응을 봤기 때문이다.
-// 그래서 돌은 단계별로 0·2·2·3·4개, 만개까지 11개다.
+//  - 그 밖의 공급, 곧 꽃이 그대로인 공급은 모두 돌을 받는다. 반응이 없는 공급이 하나도 없게 한다.
+// 그래서 돌은 단계별로 0·2·2·5·6개, 만개까지 15개다.
 // 어느 공급이 돌을 받는지는 이번 단계에 몇 번째 공급인지로만 정해진다(무엇을 줬는지와 무관)
 const stageNeeds = (stage, flowerKey) => Object.fromEntries(RESOURCE_KINDS.map(
   (kind) => [kind, SUPPLY_SHAPE[roleOfKind(flowerKey, kind)][stage] ?? 0]));
@@ -58,8 +58,7 @@ const frameStep = (stage, done, total) => {
 // 이번 단계의 k번째 공급(1부터)이 돌을 받는가
 const pebbleOnStep = (stage, k, total) => {
   if (k <= 0 || k >= total) return false;
-  const quiet = frameStep(stage, k, total) === frameStep(stage, k - 1, total);
-  return quiet && !pebbleOnStep(stage, k - 1, total);
+  return frameStep(stage, k, total) === frameStep(stage, k - 1, total);
 };
 // given(이번 단계에 이미 준 횟수)에서 kind를 한 번 더 줄 때 돌이 놓이는가
 export const earnsPebble = (stage, given, kind, flowerKey) => {

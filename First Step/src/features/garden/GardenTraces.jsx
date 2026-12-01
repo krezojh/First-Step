@@ -37,13 +37,28 @@ function Pebble({ p }) {
   );
 }
 
-// kinds: 놓인 차례대로의 요소 목록
-export function GardenPebbles({ kinds, sceneFilter, reduceMotion }) {
+// 새 돌이 떨어지기 시작하는 때(공급 이펙트가 끝난 뒤), 떨어지는 높이(돌 너비의 1.5~2배), 떨어지는 시간
+const DROP_DELAY = 0.5;
+const DROP_SECONDS = 1.1;
+// p.id는 "번호-요소" 글자라 번호만 꺼내 쓴다
+const dropHeight = (p) => p.rx * 2 * (1.5 + (Number.parseInt(p.id, 10) % 3) * 0.25);
+
+// 단계가 오르는 순간 돌들이 놓인 차례대로 제 빛깔로 은은하게 한 번 숨 쉬듯 밝아졌다 가라앉는다.
+// 꽃이 그대로였던 날들의 흔적이 모여 꽃이 자랐다는 것을 말 없이 보여 준다
+const GLOW = { sun: '#ffd75e', water: '#86c8ff', air: '#97e486', soil: '#f3eee4' };
+const GLOW_STEP = 0.04;
+const GLOW_SECONDS = 2.4;
+const kindOf = (p) => p.id.split('-')[1];
+const orderOf = (p) => Number.parseInt(p.id, 10);
+
+// kinds: 놓인 차례대로의 요소 목록. glowAt: 단계가 오른 순간(없으면 0)
+export function GardenPebbles({ kinds, sceneFilter, reduceMotion, glowAt = 0 }) {
   const pebbles = pebblesFrom(kinds);
   // 처음 열 때 이미 있던 돌은 제자리에 있고, 이번에 새로 생긴 돌만 내려앉는다
   const [known] = useState(() => new Set(pebbles.map((p) => p.id)));
   if (pebbles.length === 0) return null;
   return (
+    <>
     <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true"
       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 3,
         filter: `url(#crayon-texture) ${sceneFilter}` }}>
@@ -56,21 +71,54 @@ export function GardenPebbles({ kinds, sceneFilter, reduceMotion }) {
         const isNew = !reduceMotion && !known.has(p.id);
         return (
           <g key={p.id} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}>
-            {/* 땅에 닿은 그림자. 돌이 내려앉으면서 짙어진다 */}
+            {/* 땅에 닿은 그림자. 떨어지는 동안 작고 옅다가, 닿으면 제 크기로 짙어진다 */}
             <motion.ellipse cx={p.rx * 0.08} cy={p.ry * 0.72} rx={p.rx * 1.02} ry={p.ry * 0.5}
               fill="#24130a" filter="url(#fs-pebble-soft)"
-              initial={isNew ? { opacity: 0 } : false} animate={{ opacity: 0.5 }}
-              transition={{ duration: 1.1, delay: 0.5, ease: 'easeOut' }} />
-            {/* 새 돌은 조금 위에서 천천히 내려와 자리를 잡는다. 튕기지 않는다 */}
+              initial={isNew ? { opacity: 0, scale: 0.4 } : false} animate={{ opacity: 0.5, scale: 1 }}
+              transition={{ duration: DROP_SECONDS * 0.7, delay: DROP_DELAY, ease: 'easeIn' }} />
+            {/* 닿는 순간 흙먼지가 양옆으로 살짝 일었다 가라앉는다 */}
+            {isNew && [-1, 1].map((side) => (
+              <motion.ellipse key={side} cy={p.ry * 0.6} rx={p.rx * 0.5} ry={p.ry * 0.28} fill="#8a6a4c" filter="url(#fs-pebble-soft)"
+                initial={{ opacity: 0, x: 0, scale: 0.4 }}
+                animate={{ opacity: [0, 0.55, 0], x: [0, side * p.rx * 0.9, side * p.rx * 1.4], scale: [0.4, 1, 1.3] }}
+                transition={{ duration: 0.7, delay: DROP_DELAY + DROP_SECONDS * 0.7, ease: 'easeOut' }} />
+            ))}
+            {/* 새 돌은 제 너비의 두 배 가까이 위에서 떨어져, 살짝 튀었다가 자리를 잡는다 */}
             <motion.g
-              initial={isNew ? { y: -34, opacity: 0 } : false}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ duration: 1.1, delay: 0.5, ease: [0.22, 1, 0.36, 1] }}>
+              initial={isNew ? { y: -dropHeight(p), opacity: 0 } : false}
+              animate={isNew ? { y: [-dropHeight(p), 0, -p.ry * 0.45, 0], opacity: 1 } : { y: 0, opacity: 1 }}
+              transition={isNew
+                ? { y: { duration: DROP_SECONDS, delay: DROP_DELAY, times: [0, 0.7, 0.85, 1], ease: ['easeIn', 'easeOut', 'easeIn'] }, opacity: { duration: 0.25, delay: DROP_DELAY } }
+                : { duration: 0 }}>
               <Pebble p={p} />
             </motion.g>
           </g>
         );
       })}
     </svg>
+    {/* 빛은 크레용 질감과 시간대 보정을 받지 않는 따로의 층에 그린다. 밤에도 또렷하게 빛난다 */}
+    {glowAt > 0 && !reduceMotion && (
+      <svg key={glowAt} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true"
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 3 }}>
+        <defs>
+          {Object.entries(GLOW).map(([kind, color]) => (
+            <radialGradient key={kind} id={`fs-pebble-glow-${kind}`}>
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
+              <stop offset="0.35" stopColor={color} stopOpacity="0.5" />
+              <stop offset="1" stopColor={color} stopOpacity="0" />
+            </radialGradient>
+          ))}
+        </defs>
+        {pebbles.map((p) => (
+          <motion.ellipse key={p.id} cx={p.x} cy={p.y} rx={p.rx * 2.1} ry={p.ry * 2.3}
+            fill={`url(#fs-pebble-glow-${kindOf(p)})`}
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: [0, 0.7, 0], scale: [0.85, 1.05, 0.95] }}
+            transition={{ duration: GLOW_SECONDS, delay: orderOf(p) * GLOW_STEP, times: [0, 0.45, 1], ease: 'easeInOut' }}
+            style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+        ))}
+      </svg>
+    )}
+    </>
   );
 }
