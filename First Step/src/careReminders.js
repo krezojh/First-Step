@@ -3,6 +3,7 @@
 export const REMINDER_SLOTS = [
   { id: 143001, label: '오후 2시 30분', hour: 14, minute: 30, body: '잠깐 창가를 바라볼까요? 괜찮을 때 꽃을 만나러 와요.' },
   { id: 220001, label: '밤 10시', hour: 22, minute: 0, body: '하루가 저물었어요. 잠깐 꽃을 보며 쉬어 가도 좋아요.' },
+  { id: 233001, label: '밤 11시 30분', hour: 23, minute: 30, body: '오늘도 수고했어요. 꽃은 내일도 여기 있을게요.' },
 ];
 const ids = new Set(REMINDER_SLOTS.map(slot => slot.id));
 
@@ -16,8 +17,9 @@ export function nativeReminderPlugin(cap = globalThis.Capacitor) {
   return null;
 }
 
-export function reminderNotifications(selected) {
-  return REMINDER_SLOTS.filter(slot => selected.includes(slot.id)).map(slot => ({
+export function reminderNotifications(enabled) {
+  if (!enabled) return [];
+  return REMINDER_SLOTS.map(slot => ({
     id: slot.id,
     title: 'First Step',
     body: slot.body,
@@ -49,10 +51,10 @@ export function clearCareReminders(plugin = nativeReminderPlugin()) {
   });
 }
 
-export function saveCareReminders(plugin, selected) {
+export function saveCareReminders(plugin, enabled) {
   return serialized(async () => {
     if (!plugin) throw new Error('이 기기에서는 예약 알림을 사용할 수 없어요.');
-    const notifications = reminderNotifications(selected);
+    const notifications = reminderNotifications(enabled);
     if (notifications.length) {
       let permission = await plugin.checkPermissions();
       if (permission.display === 'prompt' || permission.display === 'prompt-with-rationale') {
