@@ -1,6 +1,10 @@
 # First Step
 
-React + Vite로 만드는 모바일 중심 꽃 돌봄 앱입니다. 계정별 꽃·정원·미션 정보를 Supabase에 저장하고 오프라인 변경은 기기에 먼저 보관합니다. Android 네이티브 프로젝트는 아직 포함하지 않습니다.
+React + Vite로 만드는 모바일 중심 꽃 돌봄 앱입니다. 계정별 꽃·정원·미션 정보를 Supabase에 저장하고 오프라인 변경은 기기에 먼저 보관합니다. 이 저장소의 앱은 웹 소스가 기준이며 Android 네이티브 프로젝트는 포함하지 않습니다. 최신 main 기반 APK 빌드 및 배포는 별도 작업입니다.
+
+## 현재 버전 (2026년 12월 1일)
+
+[PR #27](https://github.com/krezojh/First-Step/pull/27)에서 criteria-rework와 응원 스티커·앱 진입 개선을 통합했습니다. 해당 PR의 Verify First Step 워크플로는 성공했습니다. 운영 DB/API 적용 및 최신 APK·실기기 검증은 별도 확인이 필요합니다.
 
 ## 실행
 
@@ -14,6 +18,7 @@ Node.js 24 이상에서 이 폴더를 열고 npm ci를 실행한 다음 .env.exa
 - npx playwright install chromium
 - npm run test:browser
 - npm run test:soundscape
+- npm run test:stickers (스티커 전용 로컬 브라우저 검사)
 
 Windows의 설치된 Chrome은 FIRST_STEP_BROWSER_CHANNEL=chrome으로 선택합니다. 테스트는 실제 계정·AI 서비스를 사용하지 않습니다.
 
@@ -47,12 +52,14 @@ DB는 이 프로세스에만 존재하며 다른 기기나 운영 계정과 동�
 
 ## 화면
 
-- 꽃: 모은 자원을 선택해 공급합니다. 물은 꽃을 누르거나 드래그하는 동안 공급됩니다.
-- 미션: 요소 뱃지에서 미션을 선택합니다. 일부 사진·캡처는 선택 즉시 AI로 전송하며, 다른 미션은 타이머·메모·시종 버튼 등을 사용합니다.
+- 앱 진입: 시작하기 화면 없이 인증·동의·환경 설문 상태를 자동 확인합니다. 실제 준비 중에만 공통 로딩 화면을 표시하며 150ms 이내 완료 시 생략합니다. 고정 3초 대기는 없습니다.
+- 첫 꽃: 사진 중앙의 색을 기기 안에서 분석하여 씨앗을 얻습니다. 사진은 보관·전송하지 않습니다.
+- 꽃: 모은 자원을 선택해 공급합니다. 물은 꽃을 누르거나 드래그하는 동안 공급됩니다. 선물 아이콘으로 친구에게 응원 스티커를 보내고 받은 스티커를 배경에 붙일 수 있습니다.
+- 미션: 요소 뱃지에서 미션을 선택합니다. 사진·캡처 미션의 AI 판정은 재시도·불확실 결과를 다시 촬영하는 경로로 안내하고 반복 재시도 이후 자기 확인을 허용합니다. 다른 미션에는 타이머·메모 등의 방식이 사용됩니다.
 - 기록: 완료 정보와 기기에 남은 인증 사진을 봅니다. 목록은 40개씩 펼치고 사진은 화면에 필요할 때만 읽습니다.
-- 나: 꽃 변경, 큰 글씨·소리·정원 시간 설정, 약관, 기기 내 사진·메모 삭제를 제공합니다.
+- 나: 내 꽃 정보에서 다른 꽃을 고릅니다. 환경 설정에 알림 안내·소리·큰 글씨(접근성)·정원 시간 설정을 모았습니다. 알림은 준비 중이며 실제 시간 맞추기 토글은 아직 유지합니다. 약관과 기기 내 사진·메모 삭제도 제공합니다.
 
-성장은 씨앗·새싹·줄기·봉오리·반개·만개의 여섯 단계입니다. 시연 단축키 W/L/R/G/1은 프로젝트 요청에 따라 유지하며 키보드 연결 기기에서도 동작합니다.
+성장은 씨앗·새싹·줄기·봉오리·반개·만개의 여섯 단계입니다. 단계 내 공급 진행률에 맞춰 그림이 달라지며 단계 전환 성장 시간도 반영합니다. 즉시 꽃 그림이 변하지 않는 일부 공급에는 색상별 조약돌이 생성됩니다(햇빛 노랑, 물 파랑, 공기 초록, 흙 회색). 조약돌 종류 기록은 계정별 기기 저장소를 사용합니다. 시연 단축키 W/L/R/G/1은 프로젝트 요청에 따라 유지하며 키보드 연결 기기에서도 동작합니다.
 
 버튼·물·공기·흙·햇빛·꽃 성장 효과음은 `public/audio/effects/`의 WAV 6종을 재생합니다. 배경음악과 효과음 설정은 기기에 각각 저장하며, 효과음을 끄면 재생 중인 효과음도 멈춥니다. 음원 출처·파일 정보는 [오디오 안내](public/audio/README.md)를 참고하세요.
 
@@ -60,11 +67,12 @@ DB는 이 프로세스에만 존재하며 다른 기기나 운영 계정과 동�
 
 | 경로 | 역할 |
 | --- | --- |
-| src/main.jsx, src/Onboarding.jsx | 로그인·동의 버전 확인·설문 |
+| src/main.jsx, src/Onboarding.jsx, src/LoadingScreen.jsx | 자동 진입·로그인·동의 버전 확인·설문·공통 로딩 |
 | src/App.jsx, src/TabApp.jsx | 정원 입력과 화면 구성, 탭 연결 |
 | src/components/ | 공통 모달, 필요한 사진만 읽는 뷰 |
-| src/features/garden/ | 성장 그림 배치와 Canvas 효과 |
-| shared/gardenRules.js, shared/missions.js | 단계·공급량·꽃 종류·미션 정의 |
+| src/features/garden/ | 성장 그림 배치, 조약돌(GardenTraces.jsx, pebbles.js), Canvas 효과 |
+| src/EncouragementStickers.jsx, src/stickers.css | 친구·스티커 선물·정원 배치 UI |
+| shared/gardenRules.js, shared/missions.js | 단계·공급량·공급 진행률·조약돌 조건·꽃 종류·미션 정의 |
 | shared/gardenReducer.js | 미션 보상과 시간 기준 자원 소진 |
 | shared/gardenState.js | 계정별 저장 묶음, 재시도·충돌 처리 |
 | shared/missionHistory.js | IndexedDB, 사진 Blob·메타데이터 분리 |
@@ -75,6 +83,8 @@ DB는 이 프로세스에만 존재하며 다른 기기나 운영 계정과 동�
 | design-assets/originals/ | 원본 PNG·이전 실험 그림. 웹 빌드 제외 |
 
 ## 배포
+
+응원 스티커를 운영에서 사용하려면 `supabase/migrations/20261130193000_encouragement_stickers.sql`을 포함한 미적용 마이그레이션을 확인하고 적용해야 합니다. criteria-rework의 사진 인증 변경은 실제 API 배포 후 검증해야 합니다. 운영 DB나 API에 변경을 적용했다는 의미는 아닙니다.
 
 기존 DB 변경에 이어 별도로 전달받은 추가 SQL 3개를 적용한 다음 앱과 API를 배포합니다. 추가 SQL과 파기 예약 SQL은 저장소에 포함하지 않습니다. [배포·운영 안내](docs/DEPLOYMENT.md), [저장 구조](PERSISTENCE.md), [약관 확인사항](docs/POLICIES.md)을 참고하세요. 코드 수정만으로 실제 Supabase 설정은 변경되지 않습니다.
 
