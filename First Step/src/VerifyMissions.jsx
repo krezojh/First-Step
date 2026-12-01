@@ -11,15 +11,15 @@ import { resourceThemeStyle } from '../shared/resourceThemes.js';
 // 설명은 미션마다 다르고(RESOURCE_MISSIONS의 guide), 인증 방식만 창의 내용을 바꾼다.
 // 원칙: 증거가 빠져도 완료된다. 앱은 한 번 묻고 두 번 묻지 않는다.
 // AI 판정이 붙은 사진 미션도 마찬가지다. 판정은 묻기는 하되 가두지 않는다.
-//   accepted  → 바로 완료
-//   uncertain → 통과시킨다. 흐린 사진을 이유로 한 사람을 반박할 수는 없다
-//   retry     → 한 번 더 권하고, 두 번째부터는 '그래도 했어요'를 연다
+//   accepted            → 바로 완료
+//   retry · uncertain   → 둘 다 '다시'로 다룬다. 같은 안내(미션의 retry 문구)로 한 번 더 찍게 하고,
+//                         두 번째부터는 '그래도 했어요'를 연다. 흐린 사진이 저절로 통과하지는 않는다
+//   (서버는 uncertain을 따로 돌려준다. 어떤 미션이 자주 애매한지 보는 데 쓸 수 있다)
 
 const TITLE = { margin: 0, fontSize: 19, fontWeight: 600, color: '#24383c' };
 const GUIDE = { margin: 0, fontSize: 13.5, lineHeight: 1.7, color: '#56676a' };
 const NOTE = { margin: 0, fontSize: 11.5, lineHeight: 1.6, color: '#95a1a3' };
 const STATUS = { margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--resource-accent, #3c6f63)', minHeight: 20 };
-const ROW = { display: 'flex', gap: 8 };
 const BTN = {
   flex: 1, padding: '13px 14px', borderRadius: 14, border: '1.5px solid #dcd9cd',
   background: '#fff', fontSize: 14, fontWeight: 600, color: '#24383c',
@@ -101,21 +101,18 @@ function useJudge(kind, mission) {
       if (!aliveRef.current) return;
       if (!response.ok) throw new Error(result.message || '잠시 후 다시 시도해 주세요.');
       if (!['accepted', 'retry', 'uncertain'].includes(result.verdict)) {
-        throw new Error('확인 결과를 받지 못했어요. 다시 시도해 주세요.');
+        throw new Error('확인하지 못했어요. 다시 올려 주세요.');
       }
-      const attempt = tries + 1;
-      setTries(attempt);
-      setStatus(result.verdict);
-      setMessage(result.verdict === 'accepted' ? judge.accepted
-        // 흐리거나 애매하다는 것은 안 했다는 뜻이 아니다. 알려만 주고 넘어가게 둔다
-        : result.verdict === 'uncertain' ? `${judge.uncertain} 그대로 넘어가도 괜찮아요.`
-        : attempt >= 2 ? `${judge.retry} 맞게 하셨다면 그대로 넘어가도 괜찮아요.`
-        : `${judge.retry} 천천히 다시 해도 괜찮아요.`);
+      setTries(tries + 1);
+      const accepted = result.verdict === 'accepted';
+      setStatus(accepted ? 'accepted' : 'retry');
+      setMessage(accepted ? judge.accepted
+        : judge.retry);
     } catch (error) {
       if (!aliveRef.current) return;
       setStatus('error');
       setMessage(error.name === 'AbortError'
-        ? '확인이 오래 걸리고 있어요. 다시 시도해 주세요.'
+        ? '확인하지 못했어요. 다시 올려 주세요.'
         : error.message);
     } finally { clearTimeout(timer); abortRef.current = null; }
   };
@@ -123,10 +120,10 @@ function useJudge(kind, mission) {
   // 꼭 필요한 것만 적는다. 전송되는 곳과 저장되지 않는다는 사실
   const notice = judge
     ? `확인을 위해 ${provider === 'OpenRouter' ? 'OpenRouter를 거쳐 OpenAI' : provider}로 전송돼요. 앱 서버에는 저장하지 않아요.`
-    : '기기에만 남아요.';
+    : '이 기기에만 저장돼요.';
 
-  // 판정이 끝났다고 볼 수 있는가. accepted와 uncertain은 더 묻지 않는다
-  const settled = status === 'accepted' || status === 'uncertain';
+  // 판정이 끝났다고 볼 수 있는가. 통과했을 때만 더 묻지 않는다
+  const settled = status === 'accepted';
   return { judge, status, setStatus, message, setMessage, verify, notice, tries, settled };
 }
 
@@ -134,9 +131,7 @@ function Judged({ status, message }) {
   if (status !== 'checking' && status !== 'preparing' && !message) return null;
   return (
     <p style={STATUS} role="status" aria-live="polite">
-      {status === 'preparing' ? '사진을 준비하고 있어요…'
-        : status === 'checking' ? '사진을 확인하고 있어요…'
-        : message}
+      {status === 'preparing' || status === 'checking' ? '사진을 확인하고 있어요…' : message}
     </p>
   );
 }
@@ -168,12 +163,12 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
       else setStatus('ready');
     } catch (error) {
       if (turn !== pickRef.current) return;
-      setMessage(error.message || '사진을 열기 어려워요. 다른 사진을 골라 주세요.');
+      setMessage(error.message || '이 사진은 열 수 없어요. 다른 사진을 골라 주세요.');
       setStatus('error');
     }
   };
 
-  // 판정이 끝났으면 떠날 차례다. accepted와 uncertain은 결과 문구를 읽을 틈만 두고 닫고,
+  // 판정이 끝났으면 떠날 차례다. 통과하면 결과 문구를 읽을 틈만 두고 닫고,
   // 판정이 없는 미션은 사진이 준비되는 대로 닫는다
   const leaving = settled || status === 'ready';
   useEffect(() => {
@@ -201,68 +196,6 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
       {tries >= 2 && !leaving && (
         <button type="button" style={BTN} onClick={() => onDone(photo)}>그래도 했어요</button>
       )}
-    </Shell>
-  );
-}
-
-// ── 사진 두 장 (전후) ──────────────────────────────────────────
-// 판정은 '후' 사진만 거친다. '전' 사진은 기기에만 남고 전송되지 않는다
-export function BeforeAfterMission({ kind, mission, onDone, onClose }) {
-  const { judge, status, setStatus, message, setMessage, verify, notice, tries, settled } = useJudge(kind, mission);
-  const [shots, setShots] = useState({ before: null, after: null });
-  const beforeRef = useRef(null);
-  const afterRef = useRef(null);
-  const busy = status === 'preparing' || status === 'checking';
-
-  const pick = (slot) => async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    setMessage(''); setStatus('preparing');
-    try {
-      const image = await preparePhoto(file);
-      setShots((prev) => ({ ...prev, [slot]: image }));
-      // '후'를 올리는 순간 판독한다
-      if (slot === 'after' && judge) await verify(image);
-      else setStatus('ready');
-    } catch (error) {
-      setMessage(error.message || '사진을 열기 어려워요. 다른 사진을 골라 주세요.');
-      setStatus('error');
-    }
-  };
-
-  return (
-    <Shell kind={kind} mission={mission} onClose={onClose}>
-      <div style={ROW}>
-        {[['before', beforeRef], ['after', afterRef]].map(([slot, ref]) => (
-          <button key={slot} type="button" disabled={busy}
-            aria-label={`${slot === 'before' ? '치우기 전' : '치운 뒤'} 사진 올리기`}
-            style={{ ...FRAME, border: 'none', cursor: busy ? 'default' : 'pointer',
-                     flex: 1, minHeight: 110, padding: 0 }}
-            onClick={() => ref.current?.click()}>
-            {shots[slot]
-              ? <img src={shots[slot]} alt="" style={{ ...SHOT, height: 110 }} />
-              : (slot === 'before' ? '전' : '후')}
-          </button>
-        ))}
-      </div>
-      <input ref={beforeRef} type="file" accept="image/jpeg,image/png,image/webp"
-        hidden onChange={pick('before')} />
-      <input ref={afterRef} type="file" accept="image/jpeg,image/png,image/webp"
-        hidden onChange={pick('after')} />
-
-      <p style={NOTE}>
-        {judge ? "'전' 사진은 기기에만 남고, '후' 사진만 전송돼요." : notice}
-      </p>
-      <Judged status={status} message={message} />
-
-      {settled || !judge
-        ? <button type="button" style={PRIMARY} onClick={() => onDone(shots.after ?? shots.before)}>
-            {status === 'idle' ? '했어요' : '다 했어요'}
-          </button>
-        : tries >= 2 && (
-            <button type="button" style={BTN} onClick={() => onDone(shots.after ?? shots.before)}>그래도 했어요</button>
-          )}
     </Shell>
   );
 }
@@ -381,7 +314,7 @@ export function GuidedMission({ kind, mission, onDone, onClose }) {
         </div>
       )}
       <p style={{ ...STATUS, textAlign: 'center', fontWeight: 600 }}>
-        {done ? '다 하셨어요' : `${phase.label}${rounds > 1 ? ` · ${round}/${rounds}번째` : ''}`}
+        {done ? '끝났어요' : `${phase.label}${rounds > 1 ? ` · ${round}/${rounds}번째` : ''}`}
       </p>
       {!done && phase.hint && <p style={{ ...NOTE, textAlign: 'center' }}>{phase.hint}</p>}
       <p style={BIG}>{left}</p>
@@ -411,7 +344,7 @@ export function NoteMission({ userId, kind, mission, onDone, onClose }) {
         const notes = readContent(deviceStorage(), userId, 'notes', []);
         notes.push({ at: Date.now(), id: mission.id, text: trimmed });
         writeContent(deviceStorage(), userId, 'notes', notes);
-      } catch { setSaveError('메모를 저장하지 못했어요. 저장공간을 확인하거나 내용을 비우고 다시 눌러주세요.'); return; }
+      } catch { setSaveError('메모를 저장하지 못했어요. 다시 눌러 주세요.'); return; }
     }
     onDone(null);
   };
@@ -429,7 +362,7 @@ export function NoteMission({ userId, kind, mission, onDone, onClose }) {
           fontFamily: 'inherit', color: '#24383c', boxSizing: 'border-box',
         }}
       />
-      <p style={NOTE}>기기에만 남아요. 비워 두어도 괜찮아요.</p>{saveError && <p role="alert">{saveError}</p>}
+      <p style={NOTE}>이 기기에만 저장돼요.</p>{saveError && <p role="alert">{saveError}</p>}
       <button type="button" style={PRIMARY} onClick={save}>남기기</button>
     </Shell>
   );
@@ -492,10 +425,10 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
           : null}
       <p style={NOTE}>
         {state === 'blocked'
-          ? '마이크를 쓸 수 없어요. 그냥 완료해도 괜찮아요.'
+          ? "마이크를 쓸 수 없어요. '했어요'를 눌러 주세요."
           : mission.replay === false
-            ? '다시 들려주지 않고 기기 밖으로도 나가지 않아요.'
-            : '기기에만 남아요.'}
+            ? '다시 들려주지 않고, 기기 밖으로 보내지 않아요.'
+            : '이 기기에만 저장돼요.'}
       </p>
       <button type="button" style={PRIMARY} onClick={() => onDone(null)}>했어요</button>
     </Shell>
@@ -550,7 +483,7 @@ export function StepMission({ kind, mission, onDone, onClose }) {
       )}
       {state === 'idle' && <button type="button" style={BTN} onClick={start}>세기 시작</button>}
       {state === 'blocked' && (
-        <p style={NOTE}>걸음을 세지 못해요. 걷고 나서 그냥 완료해 주세요.</p>
+        <p style={NOTE}>걸음을 셀 수 없어요. 걷고 나서 '했어요'를 눌러 주세요.</p>
       )}
       <button type="button" style={PRIMARY} onClick={() => onDone(null)}>
         {count >= goal ? '다 걸었어요' : '했어요'}
@@ -566,7 +499,6 @@ export function MissionVerify({ userId, kind, mission, onDone, onClose }) {
   switch (mission.verify) {
     case 'capture':
     case 'photoOrCapture': return <ShotMission {...props} />;
-    case 'beforeAfter': return <BeforeAfterMission {...props} />;
     case 'bracket': return <BracketMission {...props} />;
     case 'timer': return <TimerMission {...props} />;
     case 'guided': return <GuidedMission {...props} />;

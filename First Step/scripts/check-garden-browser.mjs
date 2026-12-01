@@ -123,7 +123,8 @@ try {
 
   // Offline changes survive a full reload and eventually reach the server.
   offline = true;
-  await page.keyboard.press('w');
+  // 개발자 키 Shift+W: 주던 물 공급을 연출 없이 바로 끝낸다(그냥 w는 진짜 공급 연출을 시작한다)
+  await page.keyboard.press('Shift+W');
   await waitFor(async () => (await snapshot()).given.water === 2);
   await page.reload(); await garden(page, '줄기').waitFor();
   assert.equal((await snapshot()).given.water, 2);
@@ -168,15 +169,15 @@ try {
   console.log('PASS: account switching isolates garden state');
 
   await waitFor(async () => !await page.evaluate(() => JSON.parse(localStorage.getItem('first-step:garden:v1:alice')).pending));
-  // 줄기→봉오리는 세 장을 여섯 시간에 걸쳐 그린다 (GROWTH_HOURS[2] = 6). 두 시간이면 한 장
+  // 봉오리로 넘어간 뒤 여섯 시간(GROWTH_HOURS[2] = 6)은 봉오리 바로 앞 장(7번)에서 기다린다
   const growthStart = Date.now() - 2 * 3600000;
   const grown = { ...emptyGarden(), stage: 3, growthStartedAt: growthStart };
   const previous = remote.get('alice');
   remote.set('alice', { user_id: 'alice', revision: previous.revision + 1, mutation_id: 'remote-growth', state: grown });
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await garden(page, '봉오리').waitFor();
-  await page.locator('img[src$="crocus6.webp"]').waitFor();
-  await page.reload(); await page.locator('img[src$="crocus6.webp"]').waitFor();
+  await page.locator('img[src$="crocus7.webp"]').waitFor();
+  await page.reload(); await page.locator('img[src$="crocus7.webp"]').waitFor();
   assert.equal((await snapshot()).growthStartedAt, growthStart);
   await page.clock.setSystemTime(new Date(growthStart + 6 * 3600000));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));

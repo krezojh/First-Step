@@ -4,8 +4,8 @@ import { analyzeFlowerPhoto } from './localFlowerPhoto.js';
 import './first-flower.css';
 
 const RETRY_MESSAGES = {
-  'too-little-color': '색이 조금 흐리거나 어두워요. 밝은 곳에서 마음에 드는 색을 가운데 크게 담아볼까요?',
-  'mixed-colors': '여러 색이 함께 보여요. 마음에 드는 한 가지 색을 가운데 크게 담아볼까요?',
+  'too-little-color': '색이 조금 흐리거나 어두워요. 밝은 곳에서 마음에 드는 색을 가운데 크게 담아 주세요.',
+  'mixed-colors': '여러 색이 함께 보여요. 마음에 드는 한 가지 색을 가운데 크게 담아 주세요.',
 };
 
 export default function FirstFlowerAcquisition({ onAcquire, flowerGuide }) {
@@ -48,7 +48,7 @@ export default function FirstFlowerAcquisition({ onAcquire, flowerGuide }) {
     } catch (error) {
       if (mounted.current && token === selection.current) {
         setStatus('retry');
-        setMessage(error.message || '사진을 읽기 어려워요. 다시 담아주세요.');
+        setMessage(error.message || '사진을 읽기 어려워요. 다시 담아 주세요.');
       }
     } finally { busy.current = false; }
   };
@@ -61,7 +61,7 @@ export default function FirstFlowerAcquisition({ onAcquire, flowerGuide }) {
     catch {
       if (mounted.current) {
         setStatus('accepted');
-        setMessage('씨앗을 아직 저장하지 못했어요. 연결을 확인한 뒤 다시 눌러주세요. 사진은 다시 찍지 않아도 돼요.');
+        setMessage('씨앗을 아직 저장하지 못했어요. 연결을 확인한 뒤 다시 눌러 주세요. 사진은 다시 찍지 않아도 돼요.');
       }
     } finally { busy.current = false; }
   };
@@ -71,14 +71,13 @@ export default function FirstFlowerAcquisition({ onAcquire, flowerGuide }) {
     <header className="fs-brand"><span>First Step 🍃</span></header>
     <div className="fs-page-body">
       <h1>마음에 드는 색을<br />찾아볼까요?</h1>
-      <p className="fs-subtitle">함께 키울 꽃을 살펴보고, 마음에 드는 꽃의 색을 주변에서 찾아 사진 가운데 크게 담아주세요.</p>
+      <p className="fs-subtitle">함께 키울 꽃을 살펴보고, 마음에 드는 꽃의 색을 주변에서 찾아 사진 가운데 크게 담아 주세요.</p>
       {flowerGuide}
       <div className="fs-color-preview">
         {photo ? <div className="fs-color-photo" style={{ '--fs-color-region': `${COLOR_RULES.centerFraction * 100}%` }}><img src={photo} alt="색을 찾기 위해 촬영한 사진" /><span className="fs-color-roi" aria-hidden="true" /></div>
           : <div className="fs-color-placeholder"><span aria-hidden="true">⌗</span><p>마음에 드는 색을 가운데에</p></div>}
       </div>
-      <p className="fs-color-guide">사진 가운데 네모 안의 색을 살펴봐요.</p>
-      <input ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={selectPhoto} aria-label="색 찾기 사진" />
+            <input ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={selectPhoto} aria-label="색 찾기 사진" />
       <p className="fs-color-status" role="status" aria-live="polite">
         {status === 'checking' ? '사진의 색을 살펴보고 있어요…'
           : status === 'saving' ? '씨앗을 저장하고 있어요…'

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGardenRepository, createGardenSync, emptyGarden, frameAt, gardenStorageKey, legacyGarden, validGarden } from '../shared/gardenState.js';
+import { createGardenRepository, createGardenSync, emptyGarden, frameAt, growthEndsAt, gardenStorageKey, legacyGarden, validGarden } from '../shared/gardenState.js';
+import { supplyProgress } from '../shared/gardenRules.js';
 
 const storage = () => {
   const map = new Map();
@@ -167,26 +168,36 @@ test('input while a remote read is in flight is preserved and checked by CAS', a
   assert.deepEqual(repository.rows.get('alice').state, progressed());
 });
 
-test('growth frames resume on real elapsed time, including completed timers and clock rollback', () => {
-  // GROWTH_HOURS [0, 3, 6, 6, 4]
+test('frames step with supply inside a stage and the milestone waits for GROWTH_HOURS', () => {
+  // STAGE_FRAME [0, 2, 5, 8, 11, 13] · GROWTH_HOURS [0, 3, 6, 6, 4]
   const start = 1793100000000;
   const hours = n => start + n * 3600000;
+  // 씨앗: 몫의 절반을 주면 1번 그림, 다 줘도 대표 그림(2번)은 아껴 둔다
   assert.equal(frameAt(0, null, start), 0);
-  // 첫 싹은 기다리지 않는다
+  assert.equal(frameAt(0, null, start, 0.5), 1);
+  assert.equal(frameAt(0, null, start, 1), 1);
+  // 첫 싹은 기다리지 않는다. 새싹 안에서는 2 → 3 → 4
   assert.equal(frameAt(1, start, start), 2);
-  // 새싹에서 줄기까지 세 장, 장당 한 시간
-  assert.equal(frameAt(2, start, start), 2);
-  assert.equal(frameAt(2, start, hours(1)), 3);
+  assert.equal(frameAt(1, start, start, 0.4), 3);
+  assert.equal(frameAt(1, start, start, 1), 4);
+  // 줄기로 넘어간 뒤 세 시간은 줄기 바로 앞 장(4번)에 머물다가 대표 그림이 나타난다
+  assert.equal(frameAt(2, start, start), 4);
+  assert.equal(frameAt(2, start, hours(2.9)), 4);
   assert.equal(frameAt(2, start, hours(3)), 5);
-  // 줄기에서 봉오리까지 세 장, 장당 두 시간
-  assert.equal(frameAt(3, start, start), 5);
-  assert.equal(frameAt(3, start, hours(2)), 6);
+  // 기다리는 동안에는 준 것이 있어도 앞서가지 않는다
+  assert.equal(frameAt(3, start, hours(2), 0.9), 7);
   assert.equal(frameAt(3, start, hours(6)), 8);
-  // 만개까지 두 장, 장당 두 시간. 시간이 지나도 마지막 장을 넘지 않는다
+  assert.equal(frameAt(3, start, hours(6), 0.5), 9);
+  // 만개는 마지막 장에서 멈춘다
   assert.equal(frameAt(5, start, hours(2)), 12);
-  assert.equal(frameAt(5, start, hours(30)), 13);
-  // 기기 시계가 거꾸로 가도 이전 단계의 마지막 장 아래로는 내려가지 않는다
-  assert.equal(frameAt(3, start, start - 3600000), 5);
+  assert.equal(frameAt(5, start, hours(30), 1), 13);
+  // 기기 시계가 거꾸로 가도 기다리는 장 아래로는 내려가지 않는다
+  assert.equal(frameAt(3, start, start - 3600000), 7);
+  assert.equal(growthEndsAt(1, start), null);
+  assert.equal(growthEndsAt(3, start), hours(6));
+  // 크로커스 반개: 주 요소(물) 3, 보조 2·2, 흙 1. 넘치게 준 물이 모자란 흙을 대신하지 않는다
+  assert.equal(supplyProgress(4, { water: 3, air: 2, sun: 2, soil: 0 }, 'crocus'), 7 / 8);
+  assert.equal(supplyProgress(4, { water: 9, air: 0, sun: 0, soil: 0 }, 'crocus'), 3 / 8);
 });
 
 test('concurrent startup is serialized and JSON key order does not create phantom writes', async () => {

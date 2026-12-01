@@ -1,15 +1,16 @@
 import LoadingScreen from './LoadingScreen.jsx';
+import EncouragementStickers from './EncouragementStickers.jsx';
 import { Activity, useEffect, useRef, useState } from 'react';
 import App from './App.jsx';
-import EncouragementStickers from './EncouragementStickers.jsx';
 import { clearDevicePhotos } from '../shared/missionHistory.js';
 import { contentKey } from '../shared/localMissionContent.js';
 import { CONSENT_DOCUMENTS } from '../shared/consents.js';
 import Dialog from './components/Dialog.jsx';
+import BrandMark from './components/BrandMark.jsx';
 import './tabs.css';
 import useMissionHistory from './useMissionHistory.js';
 import MissionHistory from './MissionHistory.jsx';
-import { STAGES } from '../shared/gardenRules.js';
+import { STAGES, FLOWERS } from '../shared/gardenRules.js';
 import FirstFlowerAcquisition from './FirstFlowerAcquisition.jsx';
 import useUserFlower from './useUserFlower.js';
 import useGarden from './useGarden.js';
@@ -60,6 +61,14 @@ const FLOWER_CHOICES = [
   { id: 'daisy', name: '데이지' },
   { id: 'anemone', name: '아네모네' },
 ];
+// 받침이 있으면 앞의 조사를, 없으면 뒤의 조사를 붙인다 (크로커스는 · 나의 꽃은)
+const withJosa = (word, withBatchim, withoutBatchim) => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return word + (code >= 0 && code <= 11171 && code % 28 ? withBatchim : withoutBatchim);
+};
+// 꽃마다 가장 많이 필요한 것. 다른 꽃을 고를 때 카드에 보여 준다
+const LIKES = { water: '물', sun: '햇빛', air: '공기', soil: '흙' };
+
 function readSaved(key, fallback) {
   try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); }
   catch { return fallback; }
@@ -94,67 +103,78 @@ function Art({ kind, className = '' }) {
 }
 
 function Brand({ onSettings }) {
-  return <header className="fs-brand"><span>First Step <Icon name="leaf" /></span>{onSettings && <button type="button" className="fs-icon-button" aria-label="환경 설정" onClick={onSettings}><Icon name="settings" /></button>}</header>;
+  return <header className="fs-brand"><BrandMark />{onSettings && <button type="button" className="fs-icon-button" aria-label="환경 설정" onClick={onSettings}><Icon name="settings" /></button>}</header>;
 }
 
 function Journal({ userId, startedAt, days, stage, history }) {
   const date = new Date(startedAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
   return <><Brand /><div className="fs-page-body">
-    <h1>함께 쌓은 기억</h1><p className="fs-subtitle">작은 발견도, 쉬어간 날도 우리의 이야기.</p>
+    <h1>함께 쌓은 기억</h1>
     <div className="fs-stats"><div><span>함께한 날</span><strong>{days}<small>일</small></strong></div><div><span>완료한 미션</span><strong>{history.records.length}<small>개</small></strong></div></div>
     <MissionHistory userId={userId} records={history.records} loading={history.loading} error={history.error} retrying={history.retrying} onRetry={history.retry} />
-    <section className="fs-growth" aria-labelledby="growth-title"><h2 id="growth-title">우리의 성장 이야기</h2><ol>{STAGES.map((label, i) => <li key={label} className={i === stage ? 'is-current' : ''} aria-current={i === stage ? 'step' : undefined}><Art kind={`stage-${i}`} /><span>{label}</span>{i === stage && <span className="fs-sr-only">현재 단계</span>}</li>)}</ol></section>
-    <article className="fs-memory-card"><Art kind="seed-memory" /><div><time dateTime={startedAt}>{date}</time><h2>새싹과 처음 만난 날</h2><p>우리의 이야기가 시작됐어요.</p></div></article>
-    <p className="fs-handwritten fs-journal-note">다음 페이지에는<br />어떤 발견이 담길까요? <Icon name="leaf" /></p>
+    <section className="fs-growth" aria-labelledby="growth-title"><h2 id="growth-title">꽃의 성장 이야기</h2><ol>{STAGES.map((label, i) => <li key={label} className={i === stage ? 'is-current' : ''} aria-current={i === stage ? 'step' : undefined}><Art kind={`stage-${i}`} /><span>{label}</span>{i === stage && <span className="fs-sr-only">현재 단계</span>}</li>)}</ol></section>
+    <article className="fs-memory-card"><Art kind="seed-memory" /><div><time dateTime={startedAt}>{date}</time><h2>씨앗과 처음 만난 날</h2><p>우리의 이야기가 시작됐어요.</p></div></article>
   </div></>;
 }
 
-function Profile({ userId, days, stage, flowerName, flowerError, flowerChanging, onChangeFlower, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut, soundscape }) {
-  const items = [['flower', 'leaf', '내 꽃 정보'], ['change-flower', 'flower', '꽃 바꾸기'], ['notifications', 'bell', '알림 설정'], ['accessibility', 'accessibility', '접근성 설정'], ['sound', 'bell', '소리 설정'], ['environment', 'settings', '환경 설정'], ['privacy-data', 'journal', '기기 데이터 관리'], ['policies', 'info', '약관과 개인정보 안내'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
+function Profile({ userId, displayName, days, stage, flowerName, flowerError, flowerChanging, onChangeFlower, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut, soundscape }) {
+  // 꽃 바꾸기는 목록에 두지 않고 '내 꽃 정보 → 다른 꽃 고르기'로만 들어간다.
+  // 소리·알림·접근성은 환경 설정 한 곳에 모은다
+  const items = [['flower', 'leaf', '내 꽃 정보'], ['environment', 'settings', '환경 설정'], ['privacy-data', 'journal', '기기 데이터 관리'], ['policies', 'info', '약관과 개인정보 안내'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
   const [dataMessage, setDataMessage] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
-  const title = items.find(([id]) => id === panel)?.[2];
+  const title = panel === 'change-flower' ? '다른 꽃 고르기' : items.find(([id]) => id === panel)?.[2];
   const openGarden = () => { setPanel(null); onGarden(); };
   return <><Brand onSettings={() => setPanel('environment')} /><div className="fs-page-body">
-    <h1>나의 작은 정원</h1><p className="fs-subtitle">내가 편한 방식으로 함께해요.</p>
-    <section className="fs-profile-card" aria-label="내 프로필"><Art kind="avatar" /><div><h2>작은 정원사</h2><p>함께한 지 {days}일</p><p>{flowerName} · {STAGES[stage]}</p></div></section>
+    <h1>나의 작은 정원</h1>
+    <section className="fs-profile-card" aria-label="내 프로필"><Art kind="avatar" /><div><h2>{displayName || '정원사'}</h2><p>함께한 지 {days}일</p><p>{flowerName} · {STAGES[stage]}</p></div></section>
     <div className="fs-settings-list">{items.map(([id, icon, label]) => <button type="button" key={id} onClick={() => setPanel(id)}><Icon name={icon} /><span>{label}</span><Icon name="chevron" /></button>)}</div>
     <footer className="fs-profile-footer"><p className="fs-handwritten">쉬어가도, 꽃은 여기 있을게요. <Icon name="leaf" /></p><p className="fs-version">First Step · 0.1</p></footer>
   </div>
   {panel && <Dialog title={title} onClose={() => setPanel(null)}>
-    {panel === 'flower' && <><Art kind={`stage-${stage}`} className="fs-detail-art" /><p>지금 나의 <strong>{flowerName}</strong>은 <strong>{STAGES[stage]}</strong> 단계예요.</p><p>물, 햇빛, 공기와 함께 천천히 자라나요.</p><button type="button" className="fs-primary" onClick={openGarden}>내 꽃 만나러 가기</button><button type="button" className="fs-text-button" onClick={() => setPanel('change-flower')}>다른 꽃 고르기</button><p className="fs-detail-note">꽃을 바꿔도 지금까지 자란 단계는 그대로예요.</p></>}
+    {panel === 'flower' && <><Art kind={`stage-${stage}`} className="fs-detail-art" /><p>지금 나의 <strong>{flowerName}</strong>{withJosa(flowerName, '은', '는').slice(flowerName.length)} <strong>{STAGES[stage]}</strong> 단계예요.</p><p>물, 햇빛, 공기, 흙과 함께 천천히 자라나요.</p><button type="button" className="fs-primary" onClick={openGarden}>내 꽃 만나러 가기</button><button type="button" className="fs-text-button" onClick={() => setPanel('change-flower')}>다른 꽃 고르기</button><p className="fs-detail-note">꽃을 바꿔도 지금까지 자란 단계는 그대로예요.</p></>}
     {panel === 'change-flower' && <>
       <p>함께 키울 꽃을 다시 골라 주세요.</p>
-      <p className="fs-detail-note">성장 단계와 모은 자원, 미션 기록은 그대로 유지돼요. 꽃마다 가장 많이 필요한 것이 달라요.</p>
+      <p className="fs-detail-note">바꿔도 지금까지 자란 단계와 기록은 그대로예요.</p>
       <FlowerOptions currentFlower={FLOWER_CHOICES.find(item => item.name === flowerName)?.id} disabled={flowerChanging} onPick={onChangeFlower} />
       {flowerChanging && <p role="status">꽃을 저장하고 있어요…</p>}
       {flowerError && <p role="alert">{flowerError}</p>}
-      <button type="button" className="fs-text-button" onClick={() => setPanel(null)}>취소</button>
-    </>}
-    {panel === 'notifications' && <><p>알림 기능을 준비하고 있어요.</p><p className="fs-detail-note">지금은 앱에서 알림을 보내지 않아요. 내가 편한 시간에 찾아와 주세요.</p></>}
-    {panel === 'accessibility' && <><label className="fs-setting-toggle"><span>큰 글씨로 보기</span><input type="checkbox" checked={largeText} onChange={e => setLargeText(e.target.checked)} /></label><p className="fs-detail-note">꽃, 미션, 기록, 나 화면의 글씨 크기를 키워요.</p></>}
-    {panel === 'sound' && <>
-      <label className="fs-setting-toggle"><span>배경음악</span><input type="checkbox" checked={soundscape.musicEnabled} onChange={e => soundscape.changeMusic(e.target.checked)} /></label>
-      <p className="fs-detail-note">기본곡 The Tree of Life - Fantasy RPG · geoffharvey. 원하는 때에만 음악을 켤 수 있어요.</p>
-      <label className="fs-setting-toggle"><span>버튼과 자연 요소 효과음</span><input type="checkbox" checked={soundscape.effectsEnabled} onChange={e => soundscape.setEffectsEnabled(e.target.checked)} /></label>
-      <p className="fs-detail-note">하프와 피아노 느낌의 버튼 소리, 물·공기·흙·햇빛 각각의 소리를 들려줘요.</p>
+      <button type="button" className="fs-text-button" onClick={() => setPanel('flower')}>취소</button>
     </>}
     {panel === 'environment' && <>
-      <label className="fs-setting-toggle"><span>실제 시간에 맞추기</span><input type="checkbox" checked={useRealTime} onChange={e => setUseRealTime(e.target.checked)} /></label>
-      <p className="fs-detail-note">{useRealTime ? '지금 시간에 맞춰 정원의 빛과 하늘이 변해요.' : '원하는 시간의 정원을 만나보세요.'}</p>
-      {!useRealTime && <label className="fs-time-slider">정원의 시간 · {Math.floor(currentHour)}시 {Math.floor((currentHour % 1) * 60)}분
-        <input type="range" aria-label="정원의 시간" aria-valuetext={`${Math.floor(currentHour)}시 ${Math.floor((currentHour % 1) * 60)}분`} min="0" max="23.99" step="0.05" value={currentHour} onChange={e => setCurrentHour(Number(e.target.value))} />
-      </label>}
+      <section className="fs-setting-group" aria-labelledby="setting-sound">
+        <h3 id="setting-sound">소리</h3>
+        <label className="fs-setting-toggle"><span>배경음악</span><input type="checkbox" checked={soundscape.musicEnabled} onChange={e => soundscape.changeMusic(e.target.checked)} /></label>
+        <p className="fs-detail-note">기본곡 The Tree of Life - Fantasy RPG · geoffharvey</p>
+        <label className="fs-setting-toggle"><span>버튼과 자연 요소 효과음</span><input type="checkbox" checked={soundscape.effectsEnabled} onChange={e => soundscape.setEffectsEnabled(e.target.checked)} /></label>
+      </section>
+      <section className="fs-setting-group" aria-labelledby="setting-notifications">
+        <h3 id="setting-notifications">알림</h3>
+        <p>알림 기능을 준비하고 있어요.</p>
+      </section>
+      <section className="fs-setting-group" aria-labelledby="setting-accessibility">
+        <h3 id="setting-accessibility">접근성</h3>
+        <label className="fs-setting-toggle"><span>큰 글씨로 보기</span><input type="checkbox" checked={largeText} onChange={e => setLargeText(e.target.checked)} /></label>
+      </section>
+      {/* 정원의 시간을 고르는 기능은 개발 빌드에서만 보인다. 출시 빌드는 늘 지금 시간을 따른다 */}
+      {import.meta.env.DEV && <section className="fs-setting-group" aria-labelledby="setting-time">
+        <h3 id="setting-time">정원의 시간 (개발용)</h3>
+        <label className="fs-setting-toggle"><span>실제 시간에 맞추기</span><input type="checkbox" checked={useRealTime} onChange={e => setUseRealTime(e.target.checked)} /></label>
+        <p className="fs-detail-note">{useRealTime ? '지금 시간에 맞춰 정원의 빛과 하늘이 변해요.' : '원하는 시간의 정원을 만나보세요.'}</p>
+        {!useRealTime && <label className="fs-time-slider">정원의 시간 · {Math.floor(currentHour)}시 {Math.floor((currentHour % 1) * 60)}분
+          <input type="range" aria-label="정원의 시간" aria-valuetext={`${Math.floor(currentHour)}시 ${Math.floor((currentHour % 1) * 60)}분`} min="0" max="23.99" step="0.05" value={currentHour} onChange={e => setCurrentHour(Number(e.target.value))} />
+        </label>}
+      </section>}
     </>}
-    {panel === 'privacy-data' && <><p>이 기기의 인증 사진과 메모를 지울 수 있어요. 계정의 정원과 미션 완료 정보는 유지돼요.</p>
+    {panel === 'privacy-data' && <><p>이 기기의 인증 사진과 메모를 지워요. 정원과 미션 기록은 남아요.</p>
       {!confirmClear ? <button type="button" className="fs-text-button" onClick={() => setConfirmClear(true)}>사진과 메모 삭제</button> : <><p>삭제한 사진과 메모는 복구할 수 없어요.</p><button type="button" className="fs-primary" onClick={async () => {
         try { window.dispatchEvent(new CustomEvent('first-step:photos-deleted', { detail: { userId } })); await clearDevicePhotos(userId); localStorage.removeItem(contentKey(userId, 'notes')); localStorage.removeItem(contentKey(userId, 'bracket')); setDataMessage('이 기기의 사진과 메모를 삭제했어요.'); setConfirmClear(false); }
         catch { setDataMessage('일부 자료를 지우지 못했어요. 다시 시도해 주세요.'); }
       }}>삭제하기</button><button type="button" className="fs-text-button" onClick={() => setConfirmClear(false)}>취소</button></>}
       {dataMessage && <p role="status">{dataMessage}</p>}</>}
     {panel === 'policies' && <>{CONSENT_DOCUMENTS.map(document => <details key={document.id}><summary>{document.title}</summary>{document.paragraphs.map(text => <p key={text}>{text}</p>)}</details>)}<p>문의·탈퇴 요청: <a href="mailto:rezonance@kaist.ac.kr">rezonance@kaist.ac.kr</a></p></>}
-    {panel === 'about' && <><p><strong>First Step · 0.1</strong></p><p>작은 한 걸음에서 당신의 꽃이 자라기 시작해요.</p><p className="fs-detail-note">현재는 프로토타입이에요. 정원과 미션 완료 정보는 계정에 저장하고, 인증 사진과 메모는 이 기기에만 보관해요.</p></>}
-    {panel === 'signout' && <><p>이 기기에서 로그아웃할까요?</p><p className="fs-detail-note">저장된 정원과 설문 결과는 계정에 남아 있어요.</p><button type="button" className="fs-primary" onClick={onSignOut}>로그아웃</button></>}
+    {panel === 'about' && <><p><strong>First Step · 0.1</strong></p><p>작은 한 걸음에서 나의 꽃이 자라기 시작해요.</p></>}
+    {panel === 'signout' && <><p>이 기기에서 로그아웃할까요?</p><p className="fs-detail-note">정원은 계정에 남아 있어요.</p><button type="button" className="fs-primary" onClick={onSignOut}>로그아웃</button></>}
   </Dialog>}</>;
 }
 
@@ -167,6 +187,7 @@ function FlowerOptions({ currentFlower, onPick, disabled = false, showColors = f
         onClick={onPick ? () => onPick(item.id) : undefined}>
         {FLOWER_ART[item.id]}
         <strong>{item.name}</strong>
+        {onPick && FLOWERS[item.id] && <span className="fs-flower-likes">{withJosa(LIKES[FLOWERS[item.id].main], '을', '를')} 가장 좋아해요</span>}
         {showColors && Object.entries(COLOR_FLOWERS).filter(([, flower]) => flower.id === item.id).map(([color, flower]) => <span key={color} className={`fs-flower-color fs-flower-color-${color}`}><span aria-hidden="true" />{flower.rangeLabel}</span>)}
         {currentFlower === item.id && <span className="fs-flower-current">현재 꽃</span>}
       </Card>
@@ -179,7 +200,7 @@ export default function TabApp(props) {
   return <UserTabApp key={props.userId || 'anonymous'} {...props} />;
 }
 
-function UserTabApp({ userId, unavailableEnvironment = [], onSignOut }) {
+function UserTabApp({ userId, displayName = '', unavailableEnvironment = [], onSignOut }) {
   const [tab, setTab] = useState('flower');
   const soundscape = useSoundscape();
 
@@ -226,12 +247,12 @@ function UserTabApp({ userId, unavailableEnvironment = [], onSignOut }) {
   </div></main></div>;
   return <div className={`fs-shell${largeText ? ' fs-large-text' : ''}`}>
     {userFlower.error && <p className="fs-flower-sync" role="status">{userFlower.error}<button type="button" onClick={userFlower.retry}>다시 연결</button></p>}
-    {garden.error && <p className="fs-flower-sync" role="status">{garden.conflict ? '다른 화면에서 정원이 변경됐어요. 이 기기의 미전송 상태는 복구용으로 보관하고 서버의 최신 정원을 불러옵니다.' : '정원을 서버에 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'}<button type="button" onClick={garden.retry}>{garden.conflict ? '최신 정원 불러오기' : '다시 연결'}</button></p>}
+    {garden.error && <p className="fs-flower-sync" role="status">{garden.conflict ? '다른 기기에서 정원이 바뀌었어요. 최신 정원을 불러올게요.' : '정원을 서버에 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'}<button type="button" onClick={garden.retry}>{garden.conflict ? '최신 정원 불러오기' : '다시 연결'}</button></p>}
     <div className="fs-content" ref={pageRef} inert={garden.conflict}>
       <Activity mode={tab === 'flower' || tab === 'missions' ? 'visible' : 'hidden'}><div className="fs-garden" data-view={tab}><App userId={userId} key={garden.generation} view={tab === 'missions' ? 'missions' : 'flower'} flower={flower} initialGarden={garden.state} onGardenChange={garden.update} onCommitMission={garden.complete} missionRequest={missionRequest} onMissionRequestHandled={() => setMissionRequest(null)} onMissionComplete={history.addRecord} onStageChange={setGardenStage} currentHour={currentHour} onOpenMissions={() => navigate('missions')} unavailableEnvironment={unavailableEnvironment} onPlaySound={soundscape.playEffect} stickerOverlay={userId ? <EncouragementStickers flowerArt={FLOWER_ART} /> : null} /></div></Activity>
       {tab !== 'flower' && tab !== 'missions' && <main className={`fs-page fs-page-${tab}`} aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'journal' && <Journal userId={userId} startedAt={startedAt} days={days} stage={stage} history={history} />}
-        {tab === 'me' && <Profile userId={userId} days={days} stage={stage} flowerName={FLOWER_CHOICES.find(item => item.id === flower)?.name ?? '나의 꽃'} flowerError={userFlower.error} flowerChanging={userFlower.changing} onChangeFlower={async nextFlower => { if (await userFlower.change(nextFlower)) navigate('flower'); }} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} onSignOut={onSignOut} soundscape={soundscape} />}
+        {tab === 'me' && <Profile userId={userId} displayName={displayName} days={days} stage={stage} flowerName={FLOWER_CHOICES.find(item => item.id === flower)?.name ?? '나의 꽃'} flowerError={userFlower.error} flowerChanging={userFlower.changing} onChangeFlower={async nextFlower => { if (await userFlower.change(nextFlower)) navigate('flower'); }} largeText={largeText} setLargeText={setLargeText} onGarden={() => navigate('flower')} panel={profilePanel} setPanel={setProfilePanel} useRealTime={useRealTime} setUseRealTime={setUseRealTime} currentHour={currentHour} setCurrentHour={setCurrentHour} onSignOut={onSignOut} soundscape={soundscape} />}
       </main>}
     </div>
     <nav className="fs-bottom-nav" aria-label="하단 메뉴">{TABS.map(([id, label]) => <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon name={id} /><span>{label}</span></button>)}</nav>

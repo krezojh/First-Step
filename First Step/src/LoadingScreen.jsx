@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import './loading.css'
 import introSprout from './assets/intro-sprout-v2.webp'
+import BrandMark from './components/BrandMark.jsx'
 
 export default function LoadingScreen() {
   // Avoid flashing the splash when data is already ready; never delay navigation.
@@ -14,8 +15,7 @@ export default function LoadingScreen() {
   return (
     <main className="loading-shell" aria-label="First Step 로딩 화면" aria-live="polite">
       <div className="loading-logo" aria-hidden="true">
-        <span>First Step</span>
-        <span className="loading-leaf">🍃</span>
+        <BrandMark />
       </div>
 
       <div className="loading-center">
@@ -25,7 +25,7 @@ export default function LoadingScreen() {
           <span className="loading-dot" />
           <span className="loading-dot" />
         </div>
-        <p className="loading-message">당신의 꽃을 만나러 가는 중이에요.</p>
+        <p className="loading-message">나의 꽃을 만나러 가는 중이에요.</p>
       </div>
     </main>
   )
