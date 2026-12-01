@@ -1,4 +1,5 @@
 import LoadingScreen from './LoadingScreen.jsx';
+import ReminderSettings from './components/ReminderSettings.jsx';
 import EncouragementStickers from './EncouragementStickers.jsx';
 import { Activity, useEffect, useRef, useState } from 'react';
 import App from './App.jsx';
@@ -148,10 +149,7 @@ function Profile({ userId, displayName, days, stage, flowerName, flowerError, fl
         <p className="fs-detail-note">기본곡 The Tree of Life - Fantasy RPG · geoffharvey</p>
         <label className="fs-setting-toggle"><span>버튼과 자연 요소 효과음</span><input type="checkbox" checked={soundscape.effectsEnabled} onChange={e => soundscape.setEffectsEnabled(e.target.checked)} /></label>
       </section>
-      <section className="fs-setting-group" aria-labelledby="setting-notifications">
-        <h3 id="setting-notifications">알림</h3>
-        <p>알림 기능을 준비하고 있어요.</p>
-      </section>
+      <ReminderSettings />
       <section className="fs-setting-group" aria-labelledby="setting-accessibility">
         <h3 id="setting-accessibility">접근성</h3>
         <label className="fs-setting-toggle"><span>큰 글씨로 보기</span><input type="checkbox" checked={largeText} onChange={e => setLargeText(e.target.checked)} /></label>

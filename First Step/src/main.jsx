@@ -5,6 +5,7 @@ import './index.css'
 import { prepareLegacyFlowerMigration } from '../shared/userFlower.js'
 import { AccountScreen, EnvironmentScreen, TermsScreen, VerificationScreen } from './Onboarding.jsx'
 import LoadingScreen from './LoadingScreen.jsx'
+import { clearCareReminders } from './careReminders.js'
 import {
   acceptTerms,
   authenticate,
@@ -50,7 +51,10 @@ function RootApp() {
   }, [onboarding])
 
   useEffect(() => onAuthStateChange(event => {
-    if (event === 'SIGNED_OUT') setScreen('account')
+    if (event === 'SIGNED_OUT') {
+      void clearCareReminders().catch(() => {})
+      setScreen('account')
+    }
   }), [])
 
   const finishAuthentication = async (session, mode, displayName = '', baseState = onboarding) => {
@@ -155,6 +159,7 @@ function RootApp() {
   }, [])
 
   const handleSignOut = async () => {
+    try { await clearCareReminders() } catch { /* OS settings can still disable alerts. */ }
     try { await signOut() } catch { /* The local screen still returns to the login. */ }
     setScreen('account')
   }
