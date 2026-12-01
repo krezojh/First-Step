@@ -1,9 +1,9 @@
 // Native local notifications; a normal browser must never pretend to schedule
 // background reminders. The Android wrapper supplies the Capacitor plugin.
 export const REMINDER_SLOTS = [
-  { id: 143001, label: '오후 2시 30분', hour: 14, minute: 30, body: '잠깐 창가를 바라볼까요? 괜찮을 때 꽃을 만나러 와요.' },
-  { id: 220001, label: '밤 10시', hour: 22, minute: 0, body: '하루가 저물었어요. 잠깐 꽃을 보며 쉬어 가도 좋아요.' },
-  { id: 233001, label: '밤 11시 30분', hour: 23, minute: 30, body: '오늘도 수고했어요. 꽃은 내일도 여기 있을게요.' },
+  { id: 143001, label: '오후 2시 30분', hour: 14, minute: 30, body: '잠깐 꽃을 만나러 갈까요?' },
+  { id: 220001, label: '밤 10시', hour: 22, minute: 0, body: '오늘의 정원을 둘러볼까요?' },
+  { id: 233001, label: '밤 11시 30분', hour: 23, minute: 30, body: '잠들기 전, 정원에서 쉬어 가요.' },
 ];
 const ids = new Set(REMINDER_SLOTS.map(slot => slot.id));
 
