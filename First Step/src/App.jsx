@@ -697,10 +697,32 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       return Array.isArray(saved) ? saved.filter((kind) => RESOURCE_KINDS.includes(kind)) : [];
     } catch { return []; }
   });
+  // 첫 조약돌이 놓일 때 한 번만, 왜 돌이 생기는지 한 줄로 알린다. 그 뒤로는 말하지 않는다
+  const pebbleToldKey = `first-step-pebble-told:${userId ?? 'local'}`;
+  const [pebbleNoticeAt, setPebbleNoticeAt] = useState(0);
+  const tellFirstPebble = () => {
+    let told = false;
+    try { told = localStorage.getItem(pebbleToldKey) === '1'; localStorage.setItem(pebbleToldKey, '1'); } catch { /* 못 적으면 이번만 알린다 */ }
+    if (!told) setPebbleNoticeAt(Date.now());
+  };
+  useEffect(() => {
+    if (!pebbleNoticeAt) return undefined;
+    const timer = setTimeout(() => setPebbleNoticeAt(0), 7600);
+    return () => clearTimeout(timer);
+  }, [pebbleNoticeAt]);
+  // 돌이 은은하게 빛나는 순간. 단계를 넘는 순간과, 기다린 끝에 새 모습이 나타나는 순간 두 번이다
+  const [pebbleGlowAt, setPebbleGlowAt] = useState(0);
+  useEffect(() => {
+    if (!pebbleGlowAt) return undefined;
+    const timer = setTimeout(() => setPebbleGlowAt(0), 4000);
+    return () => clearTimeout(timer);
+  }, [pebbleGlowAt]);
   const isFreshGarden = stage === 0 && RESOURCE_KINDS.every((kind) => !given[kind]);
   useEffect(() => {
     if (isFreshGarden) setPebbleKinds((prev) => (prev.length ? [] : prev));
   }, [isFreshGarden]);
+  const pebbleKindsRef = useRef(pebbleKinds);
+  pebbleKindsRef.current = pebbleKinds;
   useEffect(() => {
     try { localStorage.setItem(pebbleKey, JSON.stringify(pebbleKinds)); } catch { /* 못 적으면 다음에 기본 순서로 채운다 */ }
   }, [pebbleKey, pebbleKinds]);
@@ -756,6 +778,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     if (welcomed === null || arrived <= 0 || arrived <= Number(welcomed)) return;
     const now = Date.now();
     setCeremonyAt(now);
+    setPebbleGlowAt(now);
     onPlaySound?.('growth');
     if (!reduceMotion) {
       // 새 그림이 겹쳐 나타나는 동안 한 번 부풀었다 자리를 잡는다(1 → 1.06 → 1)
@@ -807,7 +830,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       if (earnsPebble(stage, running, kind, flower)) quiet.push(kind);
       running = { ...running, [kind]: (running[kind] || 0) + 1 };
     });
-    if (quiet.length) setPebbleKinds((prev) => [...prev, ...quiet]);
+    if (quiet.length) { setPebbleKinds((prev) => [...prev, ...quiet]); tellFirstPebble(); }
     setGiven((prev) => ({ ...prev, ...Object.fromEntries(finished.map((kind) => [kind, (prev[kind] || 0) + 1])) }));
     // 다 준 순간을 적어 둔다. 오늘은 이 요소를 더 줄 수 없다(개발자 키로 준 것은 세지 않는다)
     const now = Date.now();
@@ -827,6 +850,8 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       const next = stageRef.current + 1;
       goToStage(next);
       setGiven(EMPTY_COUNTS);
+      // 그동안 쌓인 돌들이 단계를 넘는 순간 함께 빛난다
+      if (pebbleKindsRef.current.length) setPebbleGlowAt(Date.now());
       // 기다림이 있으면 언제 자라는지는 아래 안내 줄(waitingText)이 알려 준다. 따로 카드를 띄우지 않는다
     }, Math.max(0, advanceAt - Date.now()));
     return () => clearTimeout(timer);
@@ -1936,7 +1961,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       />
 
       {/* 정원의 흔적: 꽃이 반응하지 않은 공급마다 화단에 조약돌이 놓인다. 빛 노랑 · 물 파랑 · 공기 초록 · 흙 회색 */}
-      <GardenPebbles kinds={pebbleKinds} sceneFilter={basePhotoFilters} reduceMotion={reduceMotion} glowAt={ceremonyAt} />
+      <GardenPebbles kinds={pebbleKinds} sceneFilter={basePhotoFilters} reduceMotion={reduceMotion} glowAt={pebbleGlowAt} />
 
       {/* [공기 전용] 산들바람: 아래에서 옅은 바람결 몇 줄이 천천히 흔들리며 올라간다 */}
       <AnimatePresence>
@@ -2559,6 +2584,23 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
                 )}
               </AnimatePresence>
             </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 첫 조약돌 안내: 돌이 내려앉은 뒤 위쪽에 한 줄로 잠깐 띄운다. 처음 한 번뿐이다 */}
+      <AnimatePresence>
+        {view === 'flower' && pebbleNoticeAt > 0 && !waitNoticeAt && (
+          <motion.div
+            key={`pebble-${pebbleNoticeAt}`}
+            className="growth-notice growth-notice-quiet growth-notice-line"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8, transition: { duration: 0.5 } }}
+            transition={{ duration: 0.6, delay: 1.6, ease: 'easeOut' }}
+          >
+            <strong>꽃이 바로 자라지 않아도, 준 것은 화단에 쌓여요</strong>
           </motion.div>
         )}
       </AnimatePresence>

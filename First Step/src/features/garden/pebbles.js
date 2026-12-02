@@ -19,8 +19,9 @@ const HOLE = { cx: 877, cy: 630, rx: 150, ry: 54 };
 const NEAR = { left: 625, right: 1125 };
 // 돌 반지름(그림 좌표 px). 화면이 꽉 찬 느낌이 들지 않도록 작게 두고, 돌 사이도 넉넉히 띄운다.
 // 15개가 들어가도록 11개일 때(21~30)에서 큰 쪽만 조금 줄였다
-const PEBBLE_R = 21;
-const PEBBLE_R_RANGE = 8;
+// 처음 크기(21 · 8)의 90%
+const PEBBLE_R = 18.9;
+const PEBBLE_R_RANGE = 7.2;
 
 export const KINDS = ['sun', 'water', 'air', 'soil'];
 // 한 송이에 놓이는 돌은 15개. 그 뒤는 개발자 키로 몫보다 더 줄 때의 여분이라

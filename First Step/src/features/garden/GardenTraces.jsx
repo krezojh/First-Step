@@ -43,11 +43,11 @@ const DROP_SECONDS = 1.1;
 // p.id는 "번호-요소" 글자라 번호만 꺼내 쓴다
 const dropHeight = (p) => p.rx * 2 * (1.5 + (Number.parseInt(p.id, 10) % 3) * 0.25);
 
-// 단계가 오르는 순간 돌들이 놓인 차례대로 제 빛깔로 은은하게 한 번 숨 쉬듯 밝아졌다 가라앉는다.
+// 단계를 넘는 순간과 새 모습이 나타나는 순간 돌들이 놓인 차례대로 제 빛깔로 은은하게 한 번 숨 쉬듯 밝아졌다 가라앉는다.
 // 꽃이 그대로였던 날들의 흔적이 모여 꽃이 자랐다는 것을 말 없이 보여 준다
 const GLOW = { sun: '#ffd75e', water: '#86c8ff', air: '#97e486', soil: '#f3eee4' };
 const GLOW_STEP = 0.04;
-const GLOW_SECONDS = 2.4;
+const GLOW_SECONDS = 3;
 const kindOf = (p) => p.id.split('-')[1];
 const orderOf = (p) => Number.parseInt(p.id, 10);
 

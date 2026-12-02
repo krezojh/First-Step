@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import Dialog from './components/Dialog.jsx';
-import StoredPhoto from './components/StoredPhoto.jsx';
+import StoredPhoto, { isSoundRecord } from './components/StoredPhoto.jsx';
 import { deleteMissionPhoto } from '../shared/missionHistory.js';
 import ResourceIcon from './ResourceIcon.jsx';
 import { resourceThemeStyle } from '../shared/resourceThemes.js';
 
 function MemoryPhoto({ record, onClose, onDelete }) {
-  return <Dialog title={record.title + ' 인증 사진'} onClose={onClose} className="fs-history-photo-dialog">
-    <img src={record.photo} alt={record.title + ' 완료 시 인증한 사진'} />
+  const sound = isSoundRecord(record);
+  return <Dialog title={record.title + (sound ? ' 소리' : ' 인증 사진')} onClose={onClose} className="fs-history-photo-dialog">
+    {sound ? <audio src={record.photo} controls /> : <img src={record.photo} alt={record.title + ' 완료 시 인증한 사진'} />}
     <time dateTime={record.completedAt}>{formatDetailTime(record.completedAt)}</time>
-    <button type="button" className="fs-text-button" onClick={onDelete}>이 기기의 사진 삭제</button>
+    <button type="button" className="fs-text-button" onClick={onDelete}>{sound ? '이 기기의 소리 삭제' : '이 기기의 사진 삭제'}</button>
   </Dialog>;
 }
 
@@ -56,7 +57,7 @@ export default function MissionHistory({ userId, records, loading, error, retryi
   }, []);
   return <section className="fs-history" aria-labelledby="mission-history-title">
     <h2 id="mission-history-title">완료한 미션</h2>
-    <p className="fs-history-note">사진은 이 기기에만 저장돼요.</p>
+    <p className="fs-history-note">사진과 소리는 이 기기에만 저장돼요.</p>
     {error && <div className="fs-history-error" role="alert"><p>기록을 저장하거나 불러오지 못했어요. 다시 시도해 주세요.</p><button type="button" onClick={onRetry} disabled={retrying}>{retrying ? '저장 중…' : '다시 시도하기'}</button></div>}
     {loading && <p role="status">기록을 불러오고 있어요…</p>}
     {!loading && records.length === 0 && <p className="fs-history-empty">아직 완료한 미션이 없어요.<br />미션을 마치면 여기에 쌓여요.</p>}
@@ -71,7 +72,7 @@ export default function MissionHistory({ userId, records, loading, error, retryi
     {photoError && <p role="alert">{photoError}</p>}
     {selected && <MemoryPhoto record={selected} onClose={() => setSelected(null)} onDelete={async () => {
       try { await deleteMissionPhoto(userId, selected.id); window.dispatchEvent(new CustomEvent('first-step:photos-deleted', { detail: { userId, id: selected.id } })); setDeleted(current => new Set([...current, selected.id])); setSelected(null); }
-      catch { setPhotoError('사진을 지우지 못했어요. 다시 시도해 주세요.'); }
+      catch { setPhotoError('지우지 못했어요. 다시 시도해 주세요.'); }
     }} />}
   </section>;
 }

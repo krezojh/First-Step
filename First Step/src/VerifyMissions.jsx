@@ -15,7 +15,7 @@ import { createAutoShutter, sharpness, toGray } from '../shared/streamDetect.js'
 // AI 판정이 붙은 사진 미션도 마찬가지다. 판정은 묻기는 하되 가두지 않는다.
 //   accepted            → 바로 완료
 //   retry · uncertain   → 둘 다 '다시'로 다룬다. 같은 안내(미션의 retry 문구)로 한 번 더 찍게 하고,
-//                         두 번째부터는 '그래도 했어요'를 연다. 흐린 사진이 저절로 통과하지는 않는다
+//                         두 번째부터는 '인식이 안 되지만 했어요'를 연다. 흐린 사진이 저절로 통과하지는 않는다
 //   (서버는 uncertain을 따로 돌려준다. 어떤 미션이 자주 애매한지 보는 데 쓸 수 있다)
 
 const TITLE = { margin: 0, fontSize: 19, fontWeight: 600, color: '#24383c' };
@@ -108,8 +108,8 @@ function useJudge(kind, mission) {
       setTries(tries + 1);
       const accepted = result.verdict === 'accepted';
       setStatus(accepted ? 'accepted' : 'retry');
-      setMessage(accepted ? judge.accepted
-        : judge.retry);
+      // 통과는 짧게만 알린다. 무엇을 봤는지 읊으면 감시받는 느낌이 든다
+      setMessage(accepted ? '확인했어요' : judge.retry);
     } catch (error) {
       if (!aliveRef.current) return;
       setStatus('error');
@@ -120,22 +120,13 @@ function useJudge(kind, mission) {
   };
 
   // 꼭 필요한 것만 적는다. 전송되는 곳과 저장되지 않는다는 사실
-  const notice = judge
-    ? `확인을 위해 ${provider === 'OpenRouter' ? 'OpenRouter를 거쳐 OpenAI' : provider}로 전송돼요. 앱 서버에는 저장하지 않아요.`
-    : '이 기기에만 저장돼요.';
+  const to = provider === 'OpenRouter' ? 'OpenAI(OpenRouter 경유)' : provider;
+  const notice = judge ? `확인을 위해 ${to}로 보내요. 앱 서버에는 남지 않아요.` : '이 기기에만 저장돼요.';
+  const cameraNotice = `찍힌 한 장만 ${to}로 보내 확인해요. 앱 서버에는 남지 않아요.`;
 
   // 판정이 끝났다고 볼 수 있는가. 통과했을 때만 더 묻지 않는다
   const settled = status === 'accepted';
-  return { judge, status, setStatus, message, setMessage, verify, notice, tries, settled };
-}
-
-function Judged({ status, message }) {
-  if (status !== 'checking' && status !== 'preparing' && !message) return null;
-  return (
-    <p style={STATUS} role="status" aria-live="polite">
-      {status === 'preparing' || status === 'checking' ? '사진을 확인하고 있어요…' : message}
-    </p>
-  );
+  return { judge, status, setStatus, message, setMessage, verify, notice, cameraNotice, tries, settled };
 }
 
 // ── 사진 · 화면 캡처 ────────────────────────────────────────────
@@ -143,7 +134,8 @@ function Judged({ status, message }) {
 // 통과하면 한 번 더 누르게 하지 않는다. 결과만 잠깐 보여 주고 그대로 닫는다.
 //
 // 카메라 스트림(mission.stream, 없으면 판정이 있는 사진 미션은 'auto'):
-//   auto      비추다 멈추면 또렷한 한 장을 골라 AI 판정에 보낸다(자동 셔터). 판정 기준은 사진 올리기와 같다
+//   auto      비추다 멈추면 또렷한 한 장을 골라 AI 판정에 보낸다(자동 셔터). 판정 기준은 사진 올리기와 같다.
+//             자동으로는 한 장만 보낸다. 다시 하라는 판정이 오면 안내를 보고 고쳐서 '지금 찍기'로 직접 보낸다
 //   charge    카메라 없이 충전 중인지 본다. 충전기를 꽂으면 끝난다
 //   off       카메라를 켜지 않는다(마음에 드는 것처럼 고르는 일 자체가 미션일 때)
 // 카메라가 켜지면 앨범에서 고를 수 없다(예전 사진, 퍼온 사진을 막는다). 카메라를 못 쓸 때만 사진 올리기가 열린다.
@@ -155,8 +147,14 @@ const streamModeOf = (mission, judge) => {
   return (mission.verify === 'photo' || mission.verify === 'photoOrCapture') && judge ? 'auto' : null;
 };
 
-export function ShotMission({ kind, mission, onDone, onClose }) {
-  const { judge, status, setStatus, message, setMessage, verify, notice, tries, settled } = useJudge(kind, mission);
+export function ShotMission({ userId, kind, mission, onDone, onClose }) {
+  const { judge, status, setStatus, message, setMessage, verify, notice, cameraNotice, tries, settled } = useJudge(kind, mission);
+  // 처음 한 번은 카메라를 켜기 전에 자동으로 찍혀 보내진다는 걸 알린다
+  const [cameraAgreed, setCameraAgreed] = useState(() => Boolean(readContent(deviceStorage(), userId, 'cameraNotice', false)));
+  const agreeCamera = () => {
+    try { writeContent(deviceStorage(), userId, 'cameraNotice', true); } catch { /* 이번만 켠다 */ }
+    setCameraAgreed(true);
+  };
   const mode = streamModeOf(mission, judge);
   const [photo, setPhoto] = useState(null);
   const [uploaded, setUploaded] = useState(false);
@@ -170,7 +168,7 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
   const statusRef = useRef(status);
   const doneRef = useRef(false);
   const shutterRef = useRef(null);
-  if (!shutterRef.current) shutterRef.current = createAutoShutter();
+  if (!shutterRef.current) shutterRef.current = createAutoShutter({ maxShots: 1, stableMs: 450 });
   useEffect(() => { statusRef.current = status; }, [status]);
   useEffect(() => () => { pickRef.current++; }, []);
   const busy = status === 'preparing' || status === 'checking';
@@ -202,13 +200,14 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
   useEffect(() => {
     if (!leaving || leavingRef.current) return;
     leavingRef.current = true;
-    const timer = setTimeout(() => onDone(photo), judge || status === 'streamed' ? 1200 : 300);
+    const timer = setTimeout(() => onDone(photo), judge || status === 'streamed' ? 800 : 300);
     return () => clearTimeout(timer);
   }, [leaving]);
 
   // ── 카메라 ──
   const usesCamera = mode === 'auto';
-  const cameraOn = usesCamera && !leaving && !uploaded;
+  const cameraOn = usesCamera && cameraAgreed && !leaving && !uploaded;
+  const askCamera = usesCamera && !cameraAgreed && !uploaded && !leaving;
   // 자동 셔터나 '지금 찍기'로 고른 한 장을 판정에 보낸다
   const shoot = () => {
     if (!judge || statusRef.current === 'checking' || doneRef.current) return;
@@ -227,7 +226,7 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
       setDebug(`[개발] ${result} · 흔들림 ${Number.isFinite(diff) ? diff.toFixed(1) : '-'}(10 이하) · 또렷함 ${sharp.toFixed(0)}(12 이상) · 보낸 수 ${shutterRef.current.shots}`);
     }
     if (result === 'shoot') shoot();
-    if (result === 'exhausted') setStreamNote('자동으로는 더 보내지 않아요. 아래 버튼으로 찍거나 올려 주세요.');
+    if (result === 'exhausted') setStreamNote("안내대로 고쳐서 비추고 '지금 찍기'를 눌러 주세요.");
   };
   const camera = useCamera({ active: cameraOn, onSample });
 
@@ -255,8 +254,20 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
     : camera.state === 'denied' || camera.state === 'unsupported' ? '카메라를 쓸 수 없어요. 사진을 올려 주세요.'
     : streamNote || hint;
 
+  // 상태는 화면 아래 한 줄로 모은다. 확인 중 > 판정 결과 > 카메라·충전 안내 순으로 하나만 보인다
+  const statusText = busy ? '확인하고 있어요…'
+    : message || (leaving ? '' : mode === 'charge' ? streamNote : cameraNote);
+  const canUpload = !usesCamera || uploaded || mission.verify === 'photoOrCapture'
+    || camera.state === 'denied' || camera.state === 'unsupported';
+
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
+      {askCamera && (
+        <div style={{ ...FRAME, gap: 12, padding: 16, color: '#56676a', lineHeight: 1.6 }}>
+          <span>카메라에 비추고 잠깐 멈추면 한 장이 저절로 찍혀요. 그 한 장만 확인을 위해 보내고, 앱 서버에는 남지 않아요.</span>
+          <button type="button" style={{ ...PRIMARY, flex: 'none', width: '100%' }} onClick={agreeCamera}>카메라 켜기</button>
+        </div>
+      )}
       {cameraOn && (
         <video ref={camera.videoRef} muted playsInline autoPlay aria-label="카메라 화면"
           style={{ ...VIDEO, display: showVideo ? 'block' : 'none' }} />
@@ -264,25 +275,23 @@ export function ShotMission({ kind, mission, onDone, onClose }) {
       {!showVideo && photo && <img src={photo} alt="" style={SHOT} />}
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp"
         hidden onChange={pick} />
-      {cameraNote && !leaving && <p style={STATUS} aria-live="polite">{cameraNote}</p>}
+      {statusText && <p style={STATUS} role="status" aria-live="polite">{statusText}</p>}
       {import.meta.env.DEV && cameraOn && debug && <p style={{ ...NOTE, fontFamily: 'monospace' }}>{debug}</p>}
-      {mode === 'charge' && streamNote && !leaving && <p style={STATUS} aria-live="polite">{streamNote}</p>}
-      <p style={NOTE}>{usesCamera ? `카메라 화면은 이 기기 밖으로 나가지 않아요. ${judge ? notice : ''}` : notice}</p>
-      <Judged status={status} message={message} />
 
       {live && judge && !leaving && (
         <button type="button" style={PRIMARY} disabled={busy} onClick={shoot}>
           {busy ? '확인 중…' : '지금 찍기'}
         </button>
       )}
-      {!leaving && (!cameraOn || mission.verify === 'photoOrCapture' || camera.state === 'denied' || camera.state === 'unsupported') && (
+      {!leaving && canUpload && (
         <button type="button" style={live ? BTN : PRIMARY} disabled={busy} onClick={upload}>
           {busy && !live ? '확인 중…' : photo && uploaded ? `${label} 다시 올리기` : `${label} 올리기`}
         </button>
       )}
       {tries >= 2 && !leaving && (
-        <button type="button" style={BTN} onClick={() => onDone(photo)}>그래도 했어요</button>
+        <button type="button" style={BTN} onClick={() => onDone(photo)}>인식이 안 되지만 했어요</button>
       )}
+      {!askCamera && <p style={NOTE}>{cameraOn ? cameraNotice : notice}</p>}
     </Shell>
   );
 }
@@ -317,38 +326,163 @@ export function BracketMission({ userId, kind, mission, onDone, onClose }) {
 // 길이가 내용의 일부인 미션만 쓴다. 다 기다리지 않아도 완료할 수 있다
 export function TimerMission({ kind, mission, onDone, onClose }) {
   const total = mission.seconds ?? 60;
-  const [left, setLeft] = useState(total);
-  const [running, setRunning] = useState(false);
-
-  useEffect(() => {
-    if (!running || left === 0) return undefined;
-    const timer = setInterval(() => setLeft((value) => Math.max(0, value - 1)), 1000);
-    return () => clearInterval(timer);
-  }, [running, left]);
-
-  const done = left === 0;
+  const elapsed = useElapsed(total);
+  const left = Math.max(0, total - elapsed.seconds);
+  const done = elapsed.started && left === 0;
 
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
       <p style={BIG}>
         {String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}
       </p>
-      {!done && (
-        <button type="button" style={BTN} onClick={() => setRunning((value) => !value)}>
-          {running ? '잠깐 멈춤' : '시작'}
-        </button>
-      )}
-      <button type="button" style={PRIMARY} onClick={() => onDone(null)}>
-        {done ? '다 했어요' : '했어요'}
-      </button>
+      {!elapsed.started && <button type="button" style={BTN} onClick={elapsed.start}>시작</button>}
+      {elapsed.started && !done && <p style={{ ...NOTE, textAlign: 'center' }}>끝나면 진동으로 알려 드려요.</p>}
+      {done && <button type="button" style={PRIMARY} onClick={() => onDone(null)}>다 했어요</button>}
     </Shell>
+  );
+}
+
+// ── 시간 재기 ──────────────────────────────────────────────────
+// 시작한 시각에서 지난 초를 센다. 화면이 꺼졌다 켜져도 어긋나지 않는다. 다 되면 한 번 진동한다
+function useElapsed(total) {
+  const [startedAt, setStartedAt] = useState(null);
+  const [now, setNow] = useState(0);
+  const seconds = startedAt ? Math.min(total, Math.floor((now - startedAt) / 1000)) : 0;
+  const finished = startedAt !== null && seconds >= total;
+  useEffect(() => {
+    if (!startedAt || finished) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [startedAt, finished]);
+  useEffect(() => {
+    if (finished) { try { navigator.vibrate?.(200); } catch { /* 진동이 없는 기기 */ } }
+  }, [finished]);
+  const start = () => { const at = Date.now(); setNow(at); setStartedAt(at); };
+  return { started: startedAt !== null, seconds, start };
+}
+
+// ── 스트레칭 그림 ──────────────────────────────────────────────
+// 의자에 앉은 사람 선 그림. 동작을 천천히 되풀이해 미리 보여 준다. 움직임 줄이기 설정이면 멈춘 자세로 보여 준다
+// 한 동작 시간 동안 한 번만 오간다. 자세로 들어가 오래 머무르고 천천히 돌아온다.
+// 좌우가 있는 동작은 앞 절반에 한쪽, 뒤 절반에 반대쪽을 한다
+const POSE_CSS = `
+.fs-pose * { transform-box: view-box; }
+.fs-pose .fs-anim { animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
+@keyframes fs-reach-l { 0%,100% { transform: rotate(-165deg); } 12%,88% { transform: rotate(0deg); } }
+@keyframes fs-reach-r { 0%,100% { transform: rotate(165deg); } 12%,88% { transform: rotate(0deg); } }
+@keyframes fs-reach-lf { 0%,100% { transform: rotate(0deg); } 12%,88% { transform: rotate(20deg); } }
+@keyframes fs-reach-rf { 0%,100% { transform: rotate(0deg); } 12%,88% { transform: rotate(-20deg); } }
+@keyframes fs-reach-body { 0%,100% { transform: scaleY(1); } 12%,88% { transform: scaleY(1.05); } }
+@keyframes fs-side-body { 0%,50%,100% { transform: rotate(0deg); } 9%,41% { transform: rotate(-18deg); } 59%,91% { transform: rotate(18deg); } }
+@keyframes fs-side-r { 0%,50%,100% { transform: rotate(170deg); } 9%,41% { transform: rotate(0deg); } }
+@keyframes fs-side-rf { 0%,50%,100% { transform: rotate(0deg); } 9%,41% { transform: rotate(-60deg); } }
+@keyframes fs-side-l { 0%,50%,100% { transform: rotate(-170deg); } 59%,91% { transform: rotate(0deg); } }
+@keyframes fs-side-lf { 0%,50%,100% { transform: rotate(0deg); } 59%,91% { transform: rotate(60deg); } }
+@keyframes fs-neck { 0%,50%,100% { transform: rotate(0deg); } 9%,41% { transform: rotate(-38deg); } 59%,91% { transform: rotate(38deg); } }
+@keyframes fs-leg { 0%,50%,100% { transform: rotate(0deg); } 9%,41% { transform: rotate(-82deg); } }
+@keyframes fs-foot { 0%,13%,38%,100% { transform: rotate(0deg); } 18%,34% { transform: rotate(-35deg); } }
+@keyframes fs-leg2 { 0%,50%,100% { transform: rotate(0deg); } 59%,91% { transform: rotate(-82deg); } }
+@keyframes fs-foot2 { 0%,63%,88%,100% { transform: rotate(0deg); } 68%,84% { transform: rotate(-35deg); } }
+@media (prefers-reduced-motion: reduce) { .fs-pose .fs-anim { animation-name: none !important; } }
+`;
+
+function StretchFigure({ pose, seconds }) {
+  const line = { fill: 'none', stroke: 'var(--resource-accent, #3c6f63)', strokeWidth: 4, strokeLinecap: 'round', strokeLinejoin: 'round' };
+  const chair = { ...line, strokeWidth: 3, opacity: 0.3 };
+  const anim = (name, origin, still) => ({
+    className: 'fs-anim',
+    style: { animationName: name, animationDuration: `${seconds}s`, transformOrigin: origin, transform: still },
+  });
+  // 정면 의자와 다리. 엉덩이 (60,84), 어깨 (52,56)·(68,56)
+  const frontBase = (
+    <>
+      <path d="M44 84 V60 H76 V84 M40 84 H80 M43 84 V110 M77 84 V110" style={chair} />
+      <path d="M54 84 L52 109 L46 109 M66 84 L68 109 L74 109" style={line} />
+    </>
+  );
+  let figure = null;
+  if (pose === 'reach' || pose === 'side') {
+    const reach = pose === 'reach';
+    const name = reach ? 'fs-reach' : 'fs-side';
+    // 팔은 위팔(어깨에서 돈다)과 아래팔(팔꿈치에서 돈다) 두 마디다. 내린 팔은 곧게 늘어지고, 올린 팔은 머리 바깥으로 돌아 모인다
+    const arm = (side) => {
+      const l = side === 'l';
+      const sx = l ? 52 : 68;
+      const ex = l ? 48 : 72;
+      const hx = l ? 44 : 76;
+      return (
+        <g {...anim(`${name}-${side}`, `${sx}px 56px`, 'rotate(0deg)')}>
+          <path d={`M${sx} 56 L${ex} 38`} style={line} />
+          <g {...anim(`${name}-${side}f`, `${ex}px 38px`, `rotate(${(reach ? 20 : 60) * (l ? 1 : -1)}deg)`)}>
+            <path d={`M${ex} 38 L${hx} 20`} style={line} />
+          </g>
+        </g>
+      );
+    };
+    figure = (
+      <>
+        {frontBase}
+        <g {...anim(`${name}-body`, '60px 84px', reach ? 'scaleY(1.05)' : 'rotate(-18deg)')}>
+          <path d="M60 84 V51 M52 56 H68" style={line} />
+          <circle cx="60" cy="42" r="8" style={line} />
+          {arm('l')}
+          {arm('r')}
+        </g>
+      </>
+    );
+  } else if (pose === 'neck') {
+    // 정면. 고개만 어깨 쪽으로 기울인다
+    figure = (
+      <>
+        {frontBase}
+        <path d="M60 84 V56 M52 56 H68 M52 56 L50 82 M68 56 L70 82" style={line} />
+        <g {...anim('fs-neck', '60px 56px', 'rotate(-38deg)')}>
+          <path d="M60 56 V51" style={line} />
+          <circle cx="60" cy="42" r="8" style={line} />
+        </g>
+      </>
+    );
+  } else {
+    // 옆모습. 오른쪽을 보고 앉아 앞쪽 다리, 뒤쪽 다리를 차례로 뻗고 발끝을 당긴다
+    figure = (
+      <>
+        <path d="M36 50 V84 H70 M38 84 V110 M68 84 V110" style={chair} />
+        <path d="M46 82 L52 54" style={line} />
+        <circle cx="55" cy="42" r="8.5" style={line} />
+        <path d="M51 58 L60 70 L70 78" style={line} />
+        <g style={{ opacity: 0.45 }}>
+          <path d="M46 82 L74 84" style={line} />
+          <g {...anim('fs-leg2', '74px 84px', 'rotate(0deg)')}>
+            <path d="M74 84 L74 108" style={line} />
+            <g {...anim('fs-foot2', '74px 108px', 'rotate(0deg)')}>
+              <path d="M74 108 L80 108" style={line} />
+            </g>
+          </g>
+        </g>
+        <path d="M46 82 L74 82" style={line} />
+        <g {...anim('fs-leg', '74px 82px', 'rotate(-82deg)')}>
+          <path d="M74 82 L74 106" style={line} />
+          <g {...anim('fs-foot', '74px 106px', 'rotate(-35deg)')}>
+            <path d="M74 106 L81 106" style={line} />
+          </g>
+        </g>
+      </>
+    );
+  }
+  return (
+    <div style={{ ...FRAME, minHeight: 150 }}>
+      <style>{POSE_CSS}</style>
+      <svg className="fs-pose" viewBox="0 0 120 120" width="170" height="170" aria-hidden="true">
+        {figure}
+      </svg>
+    </div>
   );
 }
 
 // ── 안내식 ────────────────────────────────────────────────────
 // 호흡이나 스트레칭처럼 '무엇을 얼마나'가 내용인 미션. 화면이 단계를 하나씩 알려 준다.
 // 숫자만 줄어드는 타이머는 기다리기지 호흡하기가 아니다.
-// 다른 미션과 같은 원칙: 끝까지 따라가지 않아도 완료된다
+// 끝까지 따라가야 끝난다. 시작하면 멈추지 않는다
 const guidedPhases = (mission) => {
   const phases = mission.phases ?? [];
   const rounds = Math.max(1, mission.repeat ?? 1);
@@ -360,15 +494,9 @@ const guidedPhases = (mission) => {
 export function GuidedMission({ kind, mission, onDone, onClose }) {
   const phases = guidedPhases(mission);
   const total = phases.reduce((sum, phase) => sum + phase.seconds, 0);
-  const [elapsed, setElapsed] = useState(0);
-  const [running, setRunning] = useState(false);
-  const done = total === 0 || elapsed >= total;
-
-  useEffect(() => {
-    if (!running || done) return undefined;
-    const timer = setInterval(() => setElapsed((value) => value + 1), 1000);
-    return () => clearInterval(timer);
-  }, [running, done]);
+  const clock = useElapsed(total);
+  const elapsed = clock.seconds;
+  const done = total === 0 || (clock.started && elapsed >= total);
 
   // 지난 시간 하나로 현재 단계를 끌어낸다. 단계마다 타이머를 두면 서로 어긋난다
   let index = 0;
@@ -400,19 +528,14 @@ export function GuidedMission({ kind, mission, onDone, onClose }) {
           }} />
         </div>
       )}
+      {phase?.pose && !done && <StretchFigure key={`${index}-${clock.started}`} pose={phase.pose} seconds={phase.seconds} />}
       <p style={{ ...STATUS, textAlign: 'center', fontWeight: 600 }}>
         {done ? '끝났어요' : `${phase.label}${rounds > 1 ? ` · ${round}/${rounds}번째` : ''}`}
       </p>
       {!done && phase.hint && <p style={{ ...NOTE, textAlign: 'center' }}>{phase.hint}</p>}
       <p style={BIG}>{left}</p>
-      {!done && (
-        <button type="button" style={BTN} onClick={() => setRunning((value) => !value)}>
-          {running ? '잠깐 멈춤' : elapsed ? '이어서' : '시작'}
-        </button>
-      )}
-      <button type="button" style={PRIMARY} onClick={() => onDone(null)}>
-        {done ? '다 했어요' : '했어요'}
-      </button>
+      {!clock.started && total > 0 && <button type="button" style={BTN} onClick={clock.start}>시작</button>}
+      {done && <button type="button" style={PRIMARY} onClick={() => onDone(null)}>다 했어요</button>}
     </Shell>
   );
 }
@@ -456,10 +579,14 @@ export function NoteMission({ userId, kind, mission, onDone, onClose }) {
 }
 
 // ── 녹음 ──────────────────────────────────────────────────────
+const MIN_RECORD_MS = 1500;
 export function RecordMission({ kind, mission, onDone, onClose }) {
   const [state, setState] = useState('idle'); // idle · recording · ready · blocked
   const [url, setUrl] = useState(null);
+  const [clip, setClip] = useState(null);
+  const [tooShort, setTooShort] = useState(false);
   const recorderRef = useRef(null);
+  const startedAtRef = useRef(0);
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
 
@@ -489,9 +616,15 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
       recorder.onstop = () => {
         stream.getTracks().forEach((track) => track.stop());
         if (!aliveRef.current) return;
-        setUrl(URL.createObjectURL(new Blob(chunksRef.current, { type: recorder.mimeType })));
+        // 너무 짧으면 눌렀다 뗀 것으로 보고 담지 않는다
+        if (Date.now() - startedAtRef.current < MIN_RECORD_MS) { setTooShort(true); setState('idle'); return; }
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        setClip(blob);
+        setUrl(URL.createObjectURL(blob));
         setState('ready');
       };
+      startedAtRef.current = Date.now();
+      setTooShort(false);
       recorder.start();
       recorderRef.current = recorder;
       setState('recording');
@@ -512,12 +645,17 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
           : null}
       <p style={NOTE}>
         {state === 'blocked'
-          ? "마이크를 쓸 수 없어요. '했어요'를 눌러 주세요."
-          : mission.replay === false
-            ? '다시 들려주지 않고, 기기 밖으로 보내지 않아요.'
-            : '이 기기에만 저장돼요.'}
+          ? '마이크를 쓸 수 없어요. 설정에서 마이크를 허용해 주세요.'
+          : tooShort
+            ? '조금 더 길게 담아 주세요.'
+            : mission.replay === false
+              ? '다시 들려주지 않고, 기기 밖으로 보내지 않아요.'
+              : '기록 탭에 남고, 이 기기에만 저장돼요.'}
       </p>
-      <button type="button" style={PRIMARY} onClick={() => onDone(null)}>했어요</button>
+      {/* 담은 소리가 있어야 끝난다. 노래는 남기지 않는다 */}
+      {state === 'ready' && clip && (
+        <button type="button" style={PRIMARY} onClick={() => onDone(mission.replay === false ? null : clip)}>다 담았어요</button>
+      )}
     </Shell>
   );
 }
@@ -529,6 +667,21 @@ export function StepMission({ kind, mission, onDone, onClose }) {
   const [count, setCount] = useState(0);
   const [state, setState] = useState('idle'); // idle · counting · blocked
   const lastRef = useRef({ magnitude: 0, at: 0, rising: false });
+  // 주머니에 넣으면 화면이 꺼져 걸음을 못 센다. 세는 동안 화면을 켜 둔다(지원하는 기기만)
+  const [awake, setAwake] = useState(false);
+  useEffect(() => {
+    if (state !== 'counting' || count >= goal || !navigator.wakeLock) return undefined;
+    let lock = null;
+    let alive = true;
+    const request = () => navigator.wakeLock.request('screen')
+      .then((sentinel) => { if (!alive) { sentinel.release(); return; } lock = sentinel; setAwake(true); })
+      .catch(() => setAwake(false));
+    request();
+    // 다른 앱에 다녀오면 잠금이 풀리므로 돌아올 때 다시 건다
+    const onVisible = () => { if (!document.hidden) request(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { alive = false; document.removeEventListener('visibilitychange', onVisible); lock?.release().catch(() => {}); setAwake(false); };
+  }, [state, count >= goal]);
 
   useEffect(() => {
     if (state !== 'counting') return undefined;
@@ -566,15 +719,17 @@ export function StepMission({ kind, mission, onDone, onClose }) {
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
       {state === 'counting' && (
-        <p style={BIG}>{count}<span style={{ fontSize: 16, color: '#8a9799' }}> / {goal}</span></p>
+        <p style={BIG}>{Math.min(count, goal)}<span style={{ fontSize: 16, color: '#8a9799' }}> / {goal}</span></p>
+      )}
+      {state === 'counting' && count < goal && (
+        <p style={NOTE}>{awake ? '화면은 켜 둘게요. 주머니에 넣고 걸어 주세요.' : '화면을 켠 채로 걸어 주세요.'}</p>
       )}
       {state === 'idle' && <button type="button" style={BTN} onClick={start}>세기 시작</button>}
       {state === 'blocked' && (
-        <p style={NOTE}>걸음을 셀 수 없어요. 걷고 나서 '했어요'를 눌러 주세요.</p>
+        <p style={NOTE}>이 기기에서는 걸음을 셀 수 없어요. 다른 미션을 골라 주세요.</p>
       )}
-      <button type="button" style={PRIMARY} onClick={() => onDone(null)}>
-        {count >= goal ? '다 걸었어요' : '했어요'}
-      </button>
+      {/* 목표를 채워야 끝난다 */}
+      {count >= goal && <button type="button" style={PRIMARY} onClick={() => onDone(null)}>다 걸었어요</button>}
     </Shell>
   );
 }

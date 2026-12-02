@@ -48,7 +48,7 @@ export default function ReminderSettings() {
         onChange={event => void change(event.target.checked)} />
     </label>
     <p className="fs-detail-note">{REMINDER_SLOTS.map(slot => slot.label).join(' · ')}</p>
-    {plugin ? <p className="fs-detail-note">하루 세 번 꽃의 작은 인사를 받아요. 쉬어 가도 괜찮아요. 기기 상태에 따라 알림이 늦어질 수 있어요.</p>
+    {plugin ? <p className="fs-detail-note">하루 세 번 꽃의 작은 인사를 받아요. 기기 상태에 따라 알림이 늦어질 수 있어요.</p>
       : <p className="fs-detail-note">예약 알림은 알림 플러그인이 연결된 Android 앱에서 사용할 수 있어요.</p>}
     {message && <p role={failed ? 'alert' : 'status'}>{message}</p>}
   </section>;

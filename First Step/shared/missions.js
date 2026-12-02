@@ -1,5 +1,6 @@
 import { RESOURCE_THEMES } from './resourceThemes.js';
 
+// stream: 카메라 인증 방식. 없으면 자동 셔터(비추면 찍힘). 'off'는 카메라 없이 사진을 올린다. 'charge'는 충전 상태를 본다
 export const RESOURCE_MISSIONS = {
   water: {
     name: '물', column: 0, ...RESOURCE_THEMES.water,
@@ -76,13 +77,14 @@ export const RESOURCE_MISSIONS = {
         guide: '아는 노래를 소리 내어 불러 보세요. 한 소절만 해도 돼요. 담긴 소리는 다시 들려주지 않고 기기 밖으로도 나가지 않아요.' },
       { id: 'stretch', label: '스트레칭', tier: 2, strand: '움직임', verify: 'guided',
         phases: [
-          { label: '기지개', seconds: 20, hint: '깍지 낀 손을 머리 위로 쭉 올려 주세요.' },
-          { label: '옆구리', seconds: 20, hint: '한 손을 위로 올리고 반대쪽으로 천천히 기울여 주세요. 좌우 번갈아 가며.' },
-          { label: '다리', seconds: 20, hint: '앉은 채로 한 다리를 앞으로 뻗고 발끝을 몸쪽으로 당겨 주세요. 좌우 번갈아 가며.' },
+          { label: '목', seconds: 15, pose: 'neck', hint: '고개를 한쪽 어깨로 천천히 기울이고 머물러 주세요. 반대쪽도요.' },
+          { label: '기지개', seconds: 15, pose: 'reach', hint: '깍지 낀 손을 머리 위로 쭉 올려 주세요.' },
+          { label: '옆구리', seconds: 15, pose: 'side', hint: '한 손을 위로 올리고 반대쪽으로 천천히 기울여 주세요. 좌우 번갈아 가며.' },
+          { label: '다리', seconds: 15, pose: 'leg', hint: '앉은 채로 한 다리를 앞으로 뻗고 발끝을 몸쪽으로 당겨 주세요. 좌우 번갈아 가며.' },
         ],
-        guide: '앉아서 할 수 있는 동작 세 가지예요. 화면이 하나씩 알려줄게요.' },
+        guide: '앉아서 하는 동작 네 가지를 15초씩 해요. 그림을 따라 자세에서 머물러 주세요.' },
       { id: 'steps', label: '100보 걷기', tier: 2, strand: '움직임', verify: 'steps', steps: 100,
-        guide: '폰을 들고 걸으면 세어 볼게요. 집 안을 돌아도 돼요.' },
+        guide: '핸드폰을 주머니에 넣고 걸으면 인식이 쉬워요. 집 안을 돌아도 돼요.' },
     ],
   },
   soil: {
