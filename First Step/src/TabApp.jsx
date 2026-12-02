@@ -95,6 +95,7 @@ export function Icon({ name, ...props }) {
     signout: <><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><path d="m15 16 4-4-4-4m4 4H8"/></>,
     chevron: <path d="m9 4 8 8-8 8"/>,
     close: <path d="m6 6 12 12M6 18 18 6"/>,
+    phone: <path d="M5 3h4l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/>,
   };
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name] || paths.leaf}</svg>;
 }
@@ -121,7 +122,7 @@ function Journal({ userId, startedAt, days, stage, history }) {
 function Profile({ userId, displayName, days, stage, flowerName, flowerError, flowerChanging, onChangeFlower, largeText, setLargeText, onGarden, panel, setPanel, useRealTime, setUseRealTime, currentHour, setCurrentHour, onSignOut, soundscape }) {
   // 꽃 바꾸기는 목록에 두지 않고 '내 꽃 정보 → 다른 꽃 고르기'로만 들어간다.
   // 소리·알림·접근성은 환경 설정 한 곳에 모은다
-  const items = [['flower', 'leaf', '내 꽃 정보'], ['environment', 'settings', '환경 설정'], ['privacy-data', 'journal', '기기 데이터 관리'], ['policies', 'info', '약관과 개인정보 안내'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
+  const items = [['flower', 'leaf', '내 꽃 정보'], ['environment', 'settings', '환경 설정'], ['help', 'phone', '힘들 때 연락할 곳'], ['privacy-data', 'journal', '기기 데이터 관리'], ['policies', 'info', '약관과 개인정보 안내'], ['about', 'info', '앱 정보'], ['signout', 'signout', '로그아웃']];
   const [dataMessage, setDataMessage] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const title = panel === 'change-flower' ? '다른 꽃 고르기' : items.find(([id]) => id === panel)?.[2];
@@ -171,6 +172,13 @@ function Profile({ userId, displayName, days, stage, flowerName, flowerError, fl
       }}>삭제하기</button><button type="button" className="fs-text-button" onClick={() => setConfirmClear(false)}>취소</button></>}
       {dataMessage && <p role="status">{dataMessage}</p>}</>}
     {panel === 'policies' && <>{CONSENT_DOCUMENTS.map(document => <details key={document.id}><summary>{document.title}</summary>{document.paragraphs.map(text => <p key={text}>{text}</p>)}</details>)}<p>문의·탈퇴 요청: <a href="mailto:rezonance@kaist.ac.kr">rezonance@kaist.ac.kr</a></p></>}
+    {/* 은둔 청년 대상 앱이라 위기 연락처를 늘 같은 자리에 둔다. 번호는 2026년 12월 기준 */}
+    {panel === 'help' && <div className="fs-help">
+      <a href="tel:109"><strong>109</strong><span>자살예방상담 · 24시간</span></a>
+      <a href="tel:15770199"><strong>1577-0199</strong><span>정신건강위기상담 · 24시간</span></a>
+      <p>전화가 어려우면 카카오톡에서 '마들랜'을 찾아 글로 상담할 수 있어요.</p>
+      <p className="fs-detail-note">지금 위험하다면 112나 119에 전화해 주세요.</p>
+    </div>}
     {panel === 'about' && <><p><strong>First Step · 0.1</strong></p><p>작은 한 걸음에서 나의 꽃이 자라기 시작해요.</p></>}
     {panel === 'signout' && <><p>이 기기에서 로그아웃할까요?</p><p className="fs-detail-note">정원은 계정에 남아 있어요.</p><button type="button" className="fs-primary" onClick={onSignOut}>로그아웃</button></>}
   </Dialog>}</>;

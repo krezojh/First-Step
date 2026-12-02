@@ -25,6 +25,10 @@ Android Studio를 열려면 `npm run android:open`을 실행합니다. 웹 소�
 
 실제 서비스를 사용할 APK에는 `.env.local`에 VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY(공개 anon 키), VITE_API_BASE_URL(배포된 HTTPS API)을 설정합니다. AI 키 및 서비스 역할 키는 웹 빌드에 넣지 않습니다. API CORS에 `https://localhost`를 허용해야 합니다. 이메일 인증 링크는 VITE_AUTH_REDIRECT_URL로 실제 허용된 웹 주소를 설정하고 인증 후 앱에서 로그인합니다. 네이티브 이메일 딥링크는 아직 지원하지 않습니다.
 
+## 카메라
+
+사진 미션은 앱 안에서 뒷면 카메라를 켜서 비추면 자동으로 찍고 판정합니다(`src/cameraStream.js`). 생성된 Android 프로젝트는 Git에 없으므로 `android:sync`가 매번 `AndroidManifest.xml`에 `CAMERA` 권한과 선택 사항인 카메라 기능을 넣습니다. 처음 카메라를 켤 때 Android가 권한을 묻고, 거부하면 사진 올리기로 진행합니다. 휴대폰 충전 미션은 별도 권한 없이 충전 상태를 확인합니다.
+
 ## 알림
 
 LocalNotifications가 네이티브 프로젝트에 등록됐는지 동기화 시 검사합니다. 나 → 환경 설정 → 전체 돌봄 알림에서 Android 권한을 허용하면 14:30, 22:00, 23:30 예약을 요청합니다. 실제 종료 상태의 수신, 로그아웃 취소 및 절전·재부팅 후 동작은 실기기에서 확인해야 합니다.

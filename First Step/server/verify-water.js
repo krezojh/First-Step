@@ -14,7 +14,9 @@ export function waterMiddleware(settings) {
       res.end(JSON.stringify(data));
     };
     const origin = req.headers.origin;
-    const allowed = !origin || settings.allowedOrigins?.includes(origin) || (() => { try { return new URL(origin).host === req.headers.host; } catch { return false; } })();
+    // HTTPS 개발 서버(npm run dev:phone)는 HTTP/2로 응답해서 Host 대신 :authority 헤더가 온다
+    const host = req.headers.host ?? req.headers[':authority'];
+    const allowed = !origin || settings.allowedOrigins?.includes(origin) || (() => { try { return new URL(origin).host === host; } catch { return false; } })();
     if (!allowed) return send(403, { message: '앱 화면에서 다시 시도해 주세요.' });
     if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
     if (req.method === 'OPTIONS') {

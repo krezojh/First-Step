@@ -1,5 +1,5 @@
 // The native wrapper is isolated from the Vite package and generated with Capacitor.
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,23 @@ function run(command, args, cwd = wrapper) {
 }
 function npm(script) { run('npm', ['run', script]); }
 
+// The generated Android project is not in Git, so permissions the web app needs are added on every sync.
+// CAMERA: photo missions open the rear camera (getUserMedia) inside the WebView; Capacitor asks the user at runtime.
+// The camera feature is optional so devices without a camera can still install and upload photos instead.
+const NATIVE_PERMISSIONS = [
+  '<uses-permission android:name="android.permission.CAMERA" />',
+  '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+];
+function ensurePermissions() {
+  const manifestPath = join(native, 'app', 'src', 'main', 'AndroidManifest.xml');
+  let manifest = readFileSync(manifestPath, 'utf8');
+  const missing = NATIVE_PERMISSIONS.filter(line => !manifest.includes(line.match(/android:name="([^"]+)"/)[1]));
+  if (!missing.length) return;
+  manifest = manifest.replace('</manifest>', missing.map(line => '    ' + line).join('\n') + '\n</manifest>');
+  writeFileSync(manifestPath, manifest);
+  console.log('Added to AndroidManifest.xml: ' + missing.length + ' camera entries.');
+}
+
 function sync() {
   if (!existsSync(join(wrapper, 'node_modules', '@capacitor', 'cli'))) {
     throw new Error('Run npm run android:setup first.');
@@ -28,6 +45,7 @@ function sync() {
   cpSync(dist, www, { recursive: true });
   if (!existsSync(native)) npm('add:android');
   npm('sync:android');
+  ensurePermissions();
   const assets = join(native, 'app', 'src', 'main', 'assets');
   const plugins = JSON.parse(readFileSync(join(assets, 'capacitor.plugins.json'), 'utf8'));
   if (!plugins.some(plugin => plugin.pkg === '@capacitor/local-notifications')) {

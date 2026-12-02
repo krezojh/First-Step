@@ -32,30 +32,30 @@ const pct = (value) => `${value * 100}%`;
 // 흔들림 겹들은 모두 크기가 없는 기준점이어야 휘는 축이 밑동에 머문다
 const SWAY_BOX = { position: 'absolute', left: 0, bottom: 0, width: 0, height: 0 };
 
-// 흙 공급: 밑동 둘레 땅에 고인 양분이 여러 빛깔의 기운이 되어 꽃으로 올라간다.
-// 노랑·주황은 빛, 파랑은 물, 초록은 공기의 색이라 흙은 한 색을 갖지 않는다. 흙은 그 모두를 품는다.
-// 그래서 줄기마다 무지개의 다른 색을 주되, 채도를 낮추고 바깥 번짐을 흙빛 쪽으로 기울여
-// 흙 속 광물이 비치는 것처럼 보이게 한다. 빛의 색(40~60)과 겹치는 hue는 쓰지 않는다
+// 흙 공급: 밑동 둘레 땅에 고인 양분이 무지갯빛 기운이 되어 꽃으로 올라간다.
+// 흙은 한 색을 갖지 않고 그 모두를 품는다. 그래서 줄기마다 색상환을 고르게 한 바퀴 돌린다.
+// 다만 빛의 색(노랑·주황, hue 35~65)은 햇빛 공급과 헷갈리니 빼고, 그 자리를 빨강(8)과 연두(80)로 채운다.
+// 예전(11-30)의 선명한 무지개를 살리되 채도를 조금 낮추고, 바깥 번짐은 흙빛으로 가라앉힌다
 const SOIL_RIBBONS = [
   // fx는 꽃 반폭에 대한 비율. 꽃이 클수록 빛도 넓게 퍼진다
   { id: 'sb-1', fx: -0.92, width: 20, hue: 8, delay: 0.00, duration: 1.75, sway: 14, reach: 0.60 },
-  { id: 'sb-2', fx: -0.58, width: 26, hue: 300, delay: 0.34, duration: 1.95, sway: 10, reach: 0.82 },
+  { id: 'sb-2', fx: -0.58, width: 26, hue: 80, delay: 0.34, duration: 1.95, sway: 10, reach: 0.82 },
   { id: 'sb-3', fx: -0.22, width: 30, hue: 150, delay: 0.14, duration: 2.05, sway: 6, reach: 0.98 },
   { id: 'sb-4', fx: 0.10, width: 34, hue: 200, delay: 0.52, duration: 2.15, sway: -4, reach: 1.00 },
-  { id: 'sb-5', fx: 0.44, width: 27, hue: 340, delay: 0.26, duration: 1.90, sway: -9, reach: 0.86 },
-  { id: 'sb-6', fx: 0.78, width: 21, hue: 262, delay: 0.66, duration: 1.70, sway: -13, reach: 0.68 },
-  { id: 'sb-7', fx: -0.04, width: 38, hue: 322, delay: 0.80, duration: 2.25, sway: 2, reach: 0.92 },
+  { id: 'sb-5', fx: 0.44, width: 27, hue: 262, delay: 0.26, duration: 1.90, sway: -9, reach: 0.86 },
+  { id: 'sb-6', fx: 0.78, width: 21, hue: 300, delay: 0.66, duration: 1.70, sway: -13, reach: 0.68 },
+  { id: 'sb-7', fx: -0.04, width: 38, hue: 340, delay: 0.80, duration: 2.25, sway: 2, reach: 0.92 },
 ];
 // 빨려 올라가며 가운데로 모이는 알갱이
 const SOIL_SPARKS = [
   // 올라가면서 꽃을 가로질러 반대편으로 감았다가 가운데로 모인다
   { id: 'sp-1', fx: -1.05, size: 7, hue: 8, delay: 0.00, duration: 1.70, reach: 0.78 },
-  { id: 'sp-2', fx: -0.72, size: 5, hue: 300, delay: 0.42, duration: 1.95, reach: 0.95 },
+  { id: 'sp-2', fx: -0.72, size: 5, hue: 80, delay: 0.42, duration: 1.95, reach: 0.95 },
   { id: 'sp-3', fx: -0.34, size: 6, hue: 150, delay: 0.76, duration: 1.80, reach: 0.88 },
   { id: 'sp-4', fx: 0.28, size: 5, hue: 200, delay: 0.20, duration: 2.00, reach: 0.98 },
-  { id: 'sp-5', fx: 0.66, size: 7, hue: 340, delay: 0.58, duration: 1.75, reach: 0.82 },
-  { id: 'sp-6', fx: 1.02, size: 4, hue: 262, delay: 0.90, duration: 1.90, reach: 0.92 },
-  { id: 'sp-7', fx: -0.92, size: 5, hue: 322, delay: 1.12, duration: 1.85, reach: 0.72 },
+  { id: 'sp-5', fx: 0.66, size: 7, hue: 262, delay: 0.58, duration: 1.75, reach: 0.82 },
+  { id: 'sp-6', fx: 1.02, size: 4, hue: 300, delay: 0.90, duration: 1.90, reach: 0.92 },
+  { id: 'sp-7', fx: -0.92, size: 5, hue: 340, delay: 1.12, duration: 1.85, reach: 0.72 },
   { id: 'sp-8', fx: 0.88, size: 6, hue: 176, delay: 0.34, duration: 2.05, reach: 0.86 },
 ];
 
@@ -266,18 +266,41 @@ const BREATH_EASE = ['easeInOut', 'linear', 'easeInOut'];
 // 공기는 마지막 날숨이 끝나는 순간 바닥난다
 const AIR_DRAIN_PER_SECOND = 100 / SUPPLY_SECONDS;
 const BREATH_INHALE_MS = BREATH_TIMES[2] * BREATH_SECONDS * 1000;
-// 숨 곁에 아주 옅은 산들바람이 아래에서 올라온다. 예전의 센 상승풍(12줄, 1초 안팎)을
-// 줄 수는 반으로, 속도는 서너 배 느리게, 빛은 절반으로 낮췄다. 흔들리며 올라가 사라진다
-const BREEZE_STREAKS = Array.from({ length: 6 }, (_, i) => ({
+// 숨 곁에 산들바람이 아래에서 올라온다. 예전의 센 상승풍(12줄, 1초 안팎, 빛 0.65)과
+// 지금의 옅은 바람(6줄, 3초 남짓, 빛 0.34) 사이로 둔다. 흔들리며 올라가 사라진다
+const BREEZE_STREAKS = Array.from({ length: 8 }, (_, i) => ({
   id: `breeze-${i}`,
-  left: `${32 + i * 7 + rand(-3, 3)}%`,
-  width: rand(1.2, 2.2),
-  height: rand(70, 130),
+  left: `${28 + i * 6 + rand(-3, 3)}%`,
+  width: rand(1.4, 2.6),
+  height: rand(90, 160),
   drift: rand(-14, 14),
-  duration: rand(2.8, 3.8),
-  delay: (i / 6) * 3.2 + rand(0, 0.4),
+  duration: rand(2.0, 2.8),
+  delay: (i / 8) * 2.4 + rand(0, 0.4),
+}));
+// 바람에 실려 밑동 둘레에서 꽃 위로 흩날려 오르는 포자. 예전(11-30) 포자를 되살리되
+// 수는 18개에서 12개로, 속도는 조금 느리게 해 숨결과 박자가 부딪히지 않게 한다.
+// 좌표는 식물 컨테이너 기준이고 위아래는 꽃 키에 맞춰 그릴 때 정한다
+const RISING_SPORES = Array.from({ length: 12 }, (_, i) => ({
+  id: `spore-${i}`,
+  startX: rand(-70, 70),
+  endX: rand(-90, 90),
+  wobble: rand(-18, 18),
+  rise: rand(0.7, 1.08),
+  duration: rand(1.3, 1.9),
+  delay: (i / 12) * 1.6 + rand(0, 0.3),
+  size: rand(3.5, 6.5),
 }));
 
+
+// [공기] 입김 바람결: 날숨마다 꽃 밑동 곁에서 바람결 몇 가닥이 일어 꽃을 쓰다듬듯 타고 올라간다.
+// 경로는 꽃 크기(밑동~꼭대기)를 0~100으로 본 좌표다. 잎 바깥으로 살짝 부풀었다가 꼭대기 쪽으로 모인다
+const BREATH_STRANDS = [
+  { id: 'strand-l', d: 'M46 100 C 30 78, 22 58, 32 38 S 46 12, 40 0', lag: 0, width: 2.2 },
+  { id: 'strand-r', d: 'M54 100 C 70 80, 80 60, 70 40 S 54 14, 62 0', lag: 0.04, width: 2.2 },
+  { id: 'strand-wl', d: 'M47 100 C 38 74, 16 62, 12 40 S 18 16, 26 4', lag: 0.09, width: 1.6 },
+  { id: 'strand-wr', d: 'M53 100 C 62 74, 84 62, 88 42 S 82 16, 74 4', lag: 0.12, width: 1.6 },
+  { id: 'strand-c', d: 'M50 100 C 46 76, 56 52, 50 30 S 44 10, 50 0', lag: 0.07, width: 1.4 },
+];
 
 const HOLE_COUNT = 6;
 const PARTICLES_PER_HOLE = 30;
@@ -342,14 +365,14 @@ const withJosa = (word, withBatchim, withoutBatchim) => {
   return word + (code >= 0 && code <= 11171 && code % 28 !== 0 ? withBatchim : withoutBatchim);
 };
 
-// 단계를 넘을 때 쓰는 말. wait은 기다리는 동안, arrive는 대표 그림이 나타났을 때
+// 단계 몫을 다 채우고 기다리는 동안 쓰는 말. 시각 뒤에 붙어 한 줄이 된다("저녁 7시쯤 새싹이 올라와요")
 const STAGE_STORY = [
   null,
-  { wait: '첫 싹이 틀 거예요', arrive: '첫 싹이 텄어요' },
-  { wait: '줄기가 올라올 거예요', arrive: '줄기가 올라왔어요' },
-  { wait: '봉오리가 맺힐 거예요', arrive: '봉오리가 맺혔어요' },
-  { wait: '꽃잎이 열리기 시작할 거예요', arrive: '꽃잎이 열리기 시작했어요' },
-  { wait: '활짝 필 거예요', arrive: '활짝 피었어요' },
+  { wait: '새싹이 올라와요' },
+  { wait: '줄기가 올라와요' },
+  { wait: '봉오리가 올라와요' },
+  { wait: '꽃잎이 올라와요' },
+  { wait: '꽃이 올라와요' },
 ];
 
 // "저녁 7시쯤", "내일 새벽 1시 반쯤". 몇 시간 뒤보다 시각이 기다릴 대상을 선명하게 한다
@@ -432,6 +455,10 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
   // [미션]
   const [openMission, setOpenMission] = useState(null);
   const [openVerify, setOpenVerify] = useState(null);
+  // 개발자 모드: M으로 모든 미션 목록을 열어 아무 미션이나 인증 창을 시험한다.
+  // 단계·난이도·환경과 상관없이 다 보이고, 끝내도 꽃에 주지 않는다(기록도 남기지 않는다)
+  const [devMissions, setDevMissions] = useState(false);
+  const [devVerify, setDevVerify] = useState(null);
   const [doneMissions, setDoneMissions] = useState(restored.doneMissions);
   const [rewardedResource, setRewardedResource] = useState(null);
   const [completionError, setCompletionError] = useState('');
@@ -559,7 +586,6 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
   // 꽃 화면에서 아직 줄 수 없는 뱃지를 눌렀을 때 아래에 잠깐 뜨는 문구
   const [badgeNotice, setBadgeNotice] = useState(null);
   // 단계가 올라가는 순간 화면 가운데에 잠깐 떠 있는 안내
-  const [growthNotice, setGrowthNotice] = useState(null);
   const [chargingResource, setChargingResource] = useState(null);
   const pourPointer = useRef(null);
 
@@ -671,10 +697,32 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       return Array.isArray(saved) ? saved.filter((kind) => RESOURCE_KINDS.includes(kind)) : [];
     } catch { return []; }
   });
+  // 첫 조약돌이 놓일 때 한 번만, 왜 돌이 생기는지 한 줄로 알린다. 그 뒤로는 말하지 않는다
+  const pebbleToldKey = `first-step-pebble-told:${userId ?? 'local'}`;
+  const [pebbleNoticeAt, setPebbleNoticeAt] = useState(0);
+  const tellFirstPebble = () => {
+    let told = false;
+    try { told = localStorage.getItem(pebbleToldKey) === '1'; localStorage.setItem(pebbleToldKey, '1'); } catch { /* 못 적으면 이번만 알린다 */ }
+    if (!told) setPebbleNoticeAt(Date.now());
+  };
+  useEffect(() => {
+    if (!pebbleNoticeAt) return undefined;
+    const timer = setTimeout(() => setPebbleNoticeAt(0), 7600);
+    return () => clearTimeout(timer);
+  }, [pebbleNoticeAt]);
+  // 돌이 은은하게 빛나는 순간. 단계를 넘는 순간과, 기다린 끝에 새 모습이 나타나는 순간 두 번이다
+  const [pebbleGlowAt, setPebbleGlowAt] = useState(0);
+  useEffect(() => {
+    if (!pebbleGlowAt) return undefined;
+    const timer = setTimeout(() => setPebbleGlowAt(0), 4000);
+    return () => clearTimeout(timer);
+  }, [pebbleGlowAt]);
   const isFreshGarden = stage === 0 && RESOURCE_KINDS.every((kind) => !given[kind]);
   useEffect(() => {
     if (isFreshGarden) setPebbleKinds((prev) => (prev.length ? [] : prev));
   }, [isFreshGarden]);
+  const pebbleKindsRef = useRef(pebbleKinds);
+  pebbleKindsRef.current = pebbleKinds;
   useEffect(() => {
     try { localStorage.setItem(pebbleKey, JSON.stringify(pebbleKinds)); } catch { /* 못 적으면 다음에 기본 순서로 채운다 */ }
   }, [pebbleKey, pebbleKinds]);
@@ -694,7 +742,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
   const stageProgress = supplyProgress(stage, given, flower);
   // 단계를 넘고 대표 그림을 기다리는 중이면 그 끝나는 시각
   const growthEnd = isGrowing ? growthEndsAt(stage, growthStartedAt) : null;
-  const waitingText = growthEnd ? `${formatEta(growthEnd)} ${STAGE_STORY[stage]?.wait ?? '자랄 거예요'}` : '';
+  const waitingText = growthEnd ? `${formatEta(growthEnd)} ${STAGE_STORY[stage]?.wait ?? '올라와요'}` : '';
 
   // 그림 번호를 다시 계산한다. 공급할 때(진척), 1분마다, 화면이 다시 보일 때,
   // 그리고 기다림이 끝나는 바로 그 시각에
@@ -714,7 +762,8 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     };
   }, [stage, growthStartedAt, stageProgress]);
 
-  // [맞이] 새 단계의 대표 그림이 나타나는 순간. 빛이 모였다 퍼지며 꽃이 한 번 부풀고, 단계 이름이 뜬다.
+  // [맞이] 새 단계의 대표 그림이 나타나는 순간. 화단의 돌들이 차례로 은은하게 빛나고, 빛이 모였다 퍼지며 꽃이 한 번 부푼다.
+  // 글은 띄우지 않는다.
   // 어느 단계까지 맞이했는지 기기에 적어 두어, 자리를 비운 사이에 자랐으면 돌아오는 순간 맞이한다
   const [ceremonyAt, setCeremonyAt] = useState(0);
   useEffect(() => {
@@ -729,8 +778,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     if (welcomed === null || arrived <= 0 || arrived <= Number(welcomed)) return;
     const now = Date.now();
     setCeremonyAt(now);
-    const date = new Date(now).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
-    setGrowthNotice({ title: STAGE_STORY[arrived]?.arrive ?? '꽃이 자랐어요', body: `${STAGES[arrived]} · ${date}`, at: now });
+    setPebbleGlowAt(now);
     onPlaySound?.('growth');
     if (!reduceMotion) {
       // 새 그림이 겹쳐 나타나는 동안 한 번 부풀었다 자리를 잡는다(1 → 1.06 → 1)
@@ -743,6 +791,17 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     const timer = setTimeout(() => setCeremonyAt(0), 3200);
     return () => clearTimeout(timer);
   }, [ceremonyAt]);
+  // [기다림] 단계 몫을 다 채워 자랄 때를 기다리기 시작할 때, 그리고 기다리는 중에 정원을 열 때
+  // 언제 자라는지를 위쪽에 잠깐 띄운다. 그 뒤로는 아래 안내 줄에만 남는다
+  const [waitNoticeAt, setWaitNoticeAt] = useState(0);
+  useEffect(() => {
+    setWaitNoticeAt(isGrowing ? Date.now() : 0);
+  }, [isGrowing, stage]);
+  useEffect(() => {
+    if (!waitNoticeAt) return undefined;
+    const timer = setTimeout(() => setWaitNoticeAt(0), 6000);
+    return () => clearTimeout(timer);
+  }, [waitNoticeAt]);
 
   const resourceControl = {
     water: { active: isWaterActive, setActive: setIsWaterActive, exp: waterExp, onPause: stopPouring },
@@ -771,7 +830,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       if (earnsPebble(stage, running, kind, flower)) quiet.push(kind);
       running = { ...running, [kind]: (running[kind] || 0) + 1 };
     });
-    if (quiet.length) setPebbleKinds((prev) => [...prev, ...quiet]);
+    if (quiet.length) { setPebbleKinds((prev) => [...prev, ...quiet]); tellFirstPebble(); }
     setGiven((prev) => ({ ...prev, ...Object.fromEntries(finished.map((kind) => [kind, (prev[kind] || 0) + 1])) }));
     // 다 준 순간을 적어 둔다. 오늘은 이 요소를 더 줄 수 없다(개발자 키로 준 것은 세지 않는다)
     const now = Date.now();
@@ -791,9 +850,9 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       const next = stageRef.current + 1;
       goToStage(next);
       setGiven(EMPTY_COUNTS);
-      // 기다림이 있는 단계면 언제 그 모습이 나타나는지 알려 준다. 없으면 맞이 연출이 바로 이어진다
-      const endsAt = growthEndsAt(next, Date.now());
-      if (endsAt) setGrowthNotice({ title: '꽃에게 필요한 걸 다 줬어요', body: `${formatEta(endsAt)} ${STAGE_STORY[next]?.wait ?? '자랄 거예요'}`, at: Date.now() });
+      // 그동안 쌓인 돌들이 단계를 넘는 순간 함께 빛난다
+      if (pebbleKindsRef.current.length) setPebbleGlowAt(Date.now());
+      // 기다림이 있으면 언제 자라는지는 아래 안내 줄(waitingText)이 알려 준다. 따로 카드를 띄우지 않는다
     }, Math.max(0, advanceAt - Date.now()));
     return () => clearTimeout(timer);
   }, [givenCount, isFullyGrown, goToStage, advanceAt]);
@@ -1174,6 +1233,18 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     return () => cancelAnimationFrame(animId);
   }, [isSunActive, isWindActive]);
 
+  useEffect(() => {
+    if (!DEV_KEYS) return undefined;
+    const onKey = (e) => {
+      if (e.repeat || (e.key !== 'm' && e.key !== 'M') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest?.('input, textarea, select')) return;
+      e.preventDefault();
+      setDevMissions((open) => !open);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // 개발자 모드: 1을 누르면 열려 있는 미션 창 또는 미션 목록의 다음 미션이 완료된다
   useEffect(() => {
     if (!DEV_KEYS) return undefined;
@@ -1205,12 +1276,6 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     return () => clearTimeout(timer);
   }, [badgeNotice]);
 
-  // 읽을 시간은 주되 오래 가리지는 않는다. 눌러서 먼저 치울 수도 있다
-  useEffect(() => {
-    if (!growthNotice) return undefined;
-    const timer = setTimeout(() => setGrowthNotice(null), 7000);
-    return () => clearTimeout(timer);
-  }, [growthNotice]);
 
   const sunToday = useMemo(() => sunTimes(new Date()), [currentHour]);
 
@@ -1896,7 +1961,7 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
       />
 
       {/* 정원의 흔적: 꽃이 반응하지 않은 공급마다 화단에 조약돌이 놓인다. 빛 노랑 · 물 파랑 · 공기 초록 · 흙 회색 */}
-      <GardenPebbles kinds={pebbleKinds} sceneFilter={basePhotoFilters} reduceMotion={reduceMotion} />
+      <GardenPebbles kinds={pebbleKinds} sceneFilter={basePhotoFilters} reduceMotion={reduceMotion} glowAt={pebbleGlowAt} />
 
       {/* [공기 전용] 산들바람: 아래에서 옅은 바람결 몇 줄이 천천히 흔들리며 올라간다 */}
       <AnimatePresence>
@@ -1911,8 +1976,8 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
                 animate={{
                   y: ['78vh', '38vh', '4vh'],
                   x: [0, streak.drift, streak.drift * -0.4],
-                  opacity: [0, 0.34, 0],
-                  scaleY: [0.8, 1.1, 0.9],
+                  opacity: [0, 0.48, 0],
+                  scaleY: [0.75, 1.15, 0.85],
                 }}
                 transition={{ duration: streak.duration, delay: streak.delay, repeat: Infinity, ease: 'easeInOut' }}
                 style={{
@@ -2018,7 +2083,65 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
           })()}
         </AnimatePresence>
 
-        {/* [흙 전용] 밑동 둘레에 고인 양분이 생기가 되어 꽃으로 올라간다 */}
+        {/* [공기 전용] 입김 바람결: 날숨에 맞춰 밑동 곁에서 일어 꽃을 쓰다듬으며 올라간다. 꽃 앞을 지난다 */}
+        <AnimatePresence>
+          {isWindActive && !reduceMotion && (() => {
+            const w = Math.max(120, plantHeight * 0.95);
+            const h = plantHeight * 1.08;
+            return (
+              <motion.svg key="air-strands" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.6 }}
+                style={{ position: 'absolute', left: '50%', bottom: PLANT_GROUND - 4, width: w, height: h, marginLeft: -w / 2,
+                  overflow: 'visible', pointerEvents: 'none', zIndex: 5, filter: 'blur(0.4px)' }}>
+                {BREATH_STRANDS.map((strand) => {
+                  const s0 = BREATH_TIMES[2] + strand.lag;
+                  return (
+                    <motion.path key={strand.id} d={strand.d} fill="none" vectorEffect="non-scaling-stroke"
+                      stroke="rgba(255, 255, 255, 0.92)" strokeWidth={strand.width} strokeLinecap="round"
+                      initial={{ pathLength: 0, pathOffset: 0, opacity: 0 }}
+                      animate={{ pathLength: [0, 0, 0.38, 0.18], pathOffset: [0, 0, 0.25, 0.82], opacity: [0, 0, 0.8, 0] }}
+                      transition={{ duration: BREATH_SECONDS, times: [0, s0, Math.min(0.9, s0 + 0.22), 1], ease: ['linear', 'easeOut', 'easeInOut'], repeat: Infinity }} />
+                  );
+                })}
+              </motion.svg>
+            );
+          })()}
+        </AnimatePresence>
+
+        {/* [공기 전용] 포자: 밑동 둘레에서 바람에 실려 꽃 위로 흩날려 오른다 */}
+        <AnimatePresence>
+          {isWindActive && !reduceMotion && (
+            <motion.div key="air-spores" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              transition={{ duration: 0.5 }}
+              style={{ position: 'absolute', left: '50%', bottom: PLANT_GROUND, width: 0, height: 0, pointerEvents: 'none', zIndex: 6 }}>
+              {RISING_SPORES.map((spore) => (
+                <motion.div
+                  key={spore.id}
+                  initial={{ x: spore.startX, y: 10, opacity: 0, scale: 0.2 }}
+                  animate={{
+                    x: [spore.startX, spore.startX + spore.wobble, spore.endX],
+                    y: [10, -plantHeight * spore.rise * 0.5, -plantHeight * spore.rise],
+                    opacity: [0, 0.72, 0],
+                    scale: [0.3, 1.1, 0.4],
+                  }}
+                  transition={{ duration: spore.duration, delay: spore.delay, repeat: Infinity, ease: 'easeOut' }}
+                  style={{
+                    position: 'absolute',
+                    left: -spore.size / 2,
+                    bottom: 0,
+                    width: spore.size,
+                    height: spore.size * 1.4,
+                    borderRadius: '50% 50% 30% 30%',
+                    background: 'linear-gradient(to top, rgba(167, 243, 208, 0.9), rgba(255, 255, 255, 0.9))',
+                    boxShadow: '0 0 6px rgba(167, 243, 208, 0.7)',
+                  }}
+                />
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* [흙 전용] 밑동 둘레에 고인 양분이 무지갯빛 기운이 되어 꽃으로 올라간다 */}
         <AnimatePresence>
           {isSoilActive && (
             /* AnimatePresence가 확실히 거둬 가도록 키를 가진 motion 요소로 감싼다 */
@@ -2041,15 +2164,15 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
                   left: -energyWidth * 1.25,
                   bottom: -20,
                   width: energyWidth * 2.5,
-                  height: 40,
+                  height: 46,
                   borderRadius: '50%',
-                  // 땅에 고이는 빛은 흙빛 그대로 둔다. 노란 기 없이 붉은 흙 쪽으로
-                  background: 'radial-gradient(ellipse at 50% 50%, rgba(250,236,222,0.92) 0%, rgba(196,150,122,0.7) 24%, rgba(140,96,82,0.44) 50%, rgba(100,70,58,0.2) 74%, rgba(100,70,58,0) 100%)',
+                  // 예전의 흰빛 → 노랑 → 민트 → 보라 겹침에서 노랑을 장밋빛으로 바꾸고, 끝은 흙빛으로 가라앉힌다
+                  background: 'radial-gradient(ellipse at 50% 50%, rgba(255,250,244,0.95) 0%, rgba(236,168,150,0.7) 20%, rgba(128,220,190,0.42) 46%, rgba(170,140,230,0.24) 68%, rgba(120,84,64,0) 100%)',
                   filter: 'blur(6px)',
                 }}
               />
 
-              {/* 기운 줄기: 미색 심에 흙빛 번짐을 두르고 위로 뻗는다 */}
+              {/* 빛줄기: 흰 심에 제 빛깔을 두르고, 바깥은 흙빛으로 가라앉으며 위로 뻗는다 */}
               {SOIL_RIBBONS.map((ribbon) => (
                 <motion.div
                   key={ribbon.id}
@@ -2072,8 +2195,8 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
                     // 타원형 번짐이라 좌우 끝도 흐려져서 막대가 아니라 빛으로 보인다
                     borderRadius: '50%',
                     transformOrigin: 'bottom center',
-                    // 미색 심 → 낮은 채도의 제 빛깔 → 흙빛으로 가라앉는 번짐
-                    background: `radial-gradient(ellipse 54% 44% at 50% 66%, rgba(252,242,230,0.92) 0%, hsla(${ribbon.hue}, 46%, 64%, 0.78) 30%, hsla(${(ribbon.hue + 25) % 360}, 24%, 42%, 0.34) 58%, rgba(110,76,54,0) 100%)`,
+                    // 흰 심 → 선명한 제 빛깔(예전 97% → 78%) → 흙빛 쪽으로 기우는 번짐
+                    background: `radial-gradient(ellipse 54% 44% at 50% 66%, rgba(255,255,255,0.95) 0%, hsla(${ribbon.hue}, 78%, 74%, 0.78) 30%, hsla(${(ribbon.hue + 20) % 360}, 52%, 58%, 0.32) 58%, rgba(130,92,70,0) 100%)`,
                     filter: 'blur(3.4px)',
                   }}
                 />
@@ -2102,8 +2225,8 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
                     width: spark.size,
                     height: spark.size,
                     borderRadius: '50%',
-                    background: `radial-gradient(circle, #fbf1e6 0%, hsla(${spark.hue}, 50%, 62%, 0.95) 42%, hsla(${spark.hue}, 30%, 40%, 0) 100%)`,
-                    boxShadow: `0 0 9px hsla(${spark.hue}, 42%, 55%, 0.75)`,
+                    background: `radial-gradient(circle, #ffffff 0%, hsla(${spark.hue}, 85%, 74%, 0.95) 42%, hsla(${spark.hue}, 70%, 60%, 0) 100%)`,
+                    boxShadow: `0 0 11px hsla(${spark.hue}, 85%, 70%, 0.9)`,
                   }}
                 />
               ))}
@@ -2465,23 +2588,37 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
         )}
       </AnimatePresence>
 
-      {/* 단계가 오른 순간의 안내. 꽃을 가리지 않도록 위쪽에 띄우고 스스로 사라진다 */}
+      {/* 첫 조약돌 안내: 돌이 내려앉은 뒤 위쪽에 한 줄로 잠깐 띄운다. 처음 한 번뿐이다 */}
       <AnimatePresence>
-        {growthNotice && (
-          <motion.button
-            type="button"
-            key={growthNotice.at}
-            className="growth-notice"
-            onClick={() => setGrowthNotice(null)}
+        {view === 'flower' && pebbleNoticeAt > 0 && !waitNoticeAt && (
+          <motion.div
+            key={`pebble-${pebbleNoticeAt}`}
+            className="growth-notice growth-notice-quiet growth-notice-line"
             aria-live="polite"
-            initial={{ opacity: 0, y: 14, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.98 }}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8, transition: { duration: 0.5 } }}
+            transition={{ duration: 0.6, delay: 1.6, ease: 'easeOut' }}
+          >
+            <strong>꽃이 바로 자라지 않아도, 준 것은 화단에 쌓여요</strong>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 기다림 안내: 단계 몫을 다 채웠을 때 언제 자라는지를 위쪽에 한 줄로 잠깐 띄운다 */}
+      <AnimatePresence>
+        {view === 'flower' && waitNoticeAt > 0 && growthEnd && (
+          <motion.div
+            key={`wait-${waitNoticeAt}`}
+            className="growth-notice growth-notice-quiet"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.6, ease: 'easeOut' }}
           >
-            <strong>{growthNotice.title}</strong>
-            <span>{growthNotice.body}</span>
-          </motion.button>
+            <strong>{`${formatEta(growthEnd)} ${STAGE_STORY[stage]?.wait ?? '올라와요'}`}</strong>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -2542,6 +2679,52 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
           if (doneMissions[kind].includes(item.id) || toggleMission(kind, item.id, photo ?? null)) setOpenVerify(null);
         }} />}
       </MissionSaveContext.Provider>
+      {/* 휴대폰에서도 열 수 있게 왼쪽 아래에 작은 개발용 버튼을 둔다. 출시 빌드에서는 사라진다 */}
+      {DEV_KEYS && !devMissions && !devVerify && (
+        <button type="button" onClick={() => setDevMissions(true)} onPointerDown={(e) => e.stopPropagation()}
+          style={{ position: 'fixed', left: 8, bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))', zIndex: 59,
+            border: 0, borderRadius: 999, padding: '5px 10px', fontSize: 11, color: '#fff', background: 'rgba(16, 28, 30, 0.55)' }}>
+          개발 · 미션
+        </button>
+      )}
+      {DEV_KEYS && devMissions && !devVerify && (
+        <div role="dialog" aria-label="모든 미션 (개발용)"
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{ position: 'fixed', inset: 0, zIndex: 60, overflowY: 'auto', padding: '18px 14px 40px',
+            background: 'rgba(16, 28, 30, 0.86)', color: '#fff', fontSize: 13 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <strong style={{ fontSize: 16 }}>모든 미션 (개발용 · M)</strong>
+            <button type="button" onClick={() => setDevMissions(false)}
+              style={{ border: 0, borderRadius: 10, padding: '6px 12px', background: '#ffffff26', color: '#fff' }}>닫기</button>
+          </div>
+          <p style={{ margin: '0 0 12px', opacity: 0.75 }}>눌러서 인증 창을 시험해요. 끝내도 꽃에 주지 않고 기록도 남지 않아요.</p>
+          {Object.entries(RESOURCE_MISSIONS).map(([kind, group]) => (
+            <section key={kind} style={{ marginBottom: 14 }}>
+              <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>{group.name}</h3>
+              <div style={{ display: 'grid', gap: 6 }}>
+                {group.items.map((item) => (
+                  <button key={item.id} type="button" onClick={() => setDevVerify({ kind, item })}
+                    style={{ display: 'flex', justifyContent: 'space-between', gap: 8, textAlign: 'left', border: 0, borderRadius: 10,
+                      padding: '9px 12px', background: '#ffffff1f', color: '#fff', fontSize: 13 }}>
+                    <span>{item.label}<small style={{ opacity: 0.6 }}> · {item.id} · 난이도 {item.tier}{item.needs ? ` · ${item.needs} 필요` : ''}</small></span>
+                    <small style={{ opacity: 0.75, whiteSpace: 'nowrap' }}>{item.verify}{item.stream ? ` · ${item.stream}` : ''}</small>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {DEV_KEYS && devVerify && <MissionVerify
+        key={`dev-${devVerify.kind}-${devVerify.item.id}`}
+        userId={userId}
+        kind={devVerify.kind}
+        mission={devVerify.item}
+        onClose={() => setDevVerify(null)}
+        onDone={(photo) => {
+          setBadgeNotice({ text: `테스트 완료 · ${devVerify.item.label}${photo ? ' · 사진 있음' : ''}`, at: Date.now() });
+          setDevVerify(null);
+        }} />}
     </main>
   );
 }

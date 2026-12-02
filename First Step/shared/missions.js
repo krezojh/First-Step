@@ -1,5 +1,6 @@
 import { RESOURCE_THEMES } from './resourceThemes.js';
 
+// stream: 카메라 인증 방식. 없으면 자동 셔터(비추면 찍힘). 'off'는 카메라 없이 사진을 올린다. 'charge'는 충전 상태를 본다
 export const RESOURCE_MISSIONS = {
   water: {
     name: '물', column: 0, ...RESOURCE_THEMES.water,
@@ -35,7 +36,7 @@ export const RESOURCE_MISSIONS = {
         guide: '오늘 기온이 보이는 화면을 캡처해 올려 주세요. 날씨 앱이어도, 위젯이나 잠금화면이어도 괜찮아요.' },
       { id: 'lamp', label: '조명 켜기', tier: 1, strand: '조명', verify: 'photo',
         guide: '불을 켠 전등이나 스탠드를 찍어 주세요. 무드등이나 라이트바도 괜찮아요.' },
-      { id: 'favorite', label: '마음에 드는 것', tier: 1, strand: '찾기', verify: 'photo',
+      { id: 'favorite', label: '마음에 드는 것', tier: 1, strand: '찾기', verify: 'photo', stream: 'off',
         guide: '지금 눈에 들어오는 것 중 마음에 드는 걸 한 장 찍어 주세요. 무엇이든 좋아요.' },
       { id: 'windowview', label: '창밖 보기', tier: 2, strand: '창밖', verify: 'photo', needs: 'window',
         guide: '창에 가까이 서서 바깥 풍경만 담기게 찍어 주세요. 건물이든 하늘이든 무엇이든 좋고, 방충망이나 난간은 함께 보여도 괜찮아요.' },
@@ -76,13 +77,14 @@ export const RESOURCE_MISSIONS = {
         guide: '아는 노래를 소리 내어 불러 보세요. 한 소절만 해도 돼요. 담긴 소리는 다시 들려주지 않고 기기 밖으로도 나가지 않아요.' },
       { id: 'stretch', label: '스트레칭', tier: 2, strand: '움직임', verify: 'guided',
         phases: [
-          { label: '기지개', seconds: 20, hint: '깍지 낀 손을 머리 위로 쭉 올려 주세요.' },
-          { label: '옆구리', seconds: 20, hint: '한 손을 위로 올리고 반대쪽으로 천천히 기울여 주세요. 좌우 번갈아 가며.' },
-          { label: '다리', seconds: 20, hint: '앉은 채로 한 다리를 앞으로 뻗고 발끝을 몸쪽으로 당겨 주세요. 좌우 번갈아 가며.' },
+          { label: '목', seconds: 15, pose: 'neck', hint: '고개를 한쪽 어깨로 천천히 기울이고 머물러 주세요. 반대쪽도요.' },
+          { label: '기지개', seconds: 15, pose: 'reach', hint: '깍지 낀 손을 머리 위로 쭉 올려 주세요.' },
+          { label: '옆구리', seconds: 15, pose: 'side', hint: '한 손을 위로 올리고 반대쪽으로 천천히 기울여 주세요. 좌우 번갈아 가며.' },
+          { label: '다리', seconds: 15, pose: 'leg', hint: '앉은 채로 한 다리를 앞으로 뻗고 발끝을 몸쪽으로 당겨 주세요. 좌우 번갈아 가며.' },
         ],
-        guide: '앉아서 할 수 있는 동작 세 가지예요. 화면이 하나씩 알려줄게요.' },
+        guide: '앉아서 하는 동작 네 가지를 15초씩 해요. 그림을 따라 자세에서 머물러 주세요.' },
       { id: 'steps', label: '100보 걷기', tier: 2, strand: '움직임', verify: 'steps', steps: 100,
-        guide: '폰을 들고 걸으면 세어 볼게요. 집 안을 돌아도 돼요.' },
+        guide: '핸드폰을 주머니에 넣고 걸으면 인식이 쉬워요. 집 안을 돌아도 돼요.' },
     ],
   },
   soil: {
@@ -92,8 +94,8 @@ export const RESOURCE_MISSIONS = {
         guide: '정리한 이부자리를 한 장 찍어 주세요. 반듯하지 않아도 괜찮아요.' },
       { id: 'snack', label: '간식 먹기', tier: 1, strand: '먹기', verify: 'photo',
         guide: '뜯은 과자든 과일이든 컵라면이든, 먹을 것을 한 장 담아 주세요. 음료만 마셨다면 물 마시기로 해 주세요.' },
-      { id: 'charge', label: '휴대폰 충전', tier: 1, strand: '생활', verify: 'capture',
-        guide: '충전 중인 화면을 캡처해 올려 주세요.' },
+      { id: 'charge', label: '휴대폰 충전', tier: 1, strand: '생활', verify: 'capture', stream: 'charge',
+        guide: '충전기를 꽂아 주세요. 충전이 시작되면 저절로 끝나요. 안 되면 충전 중인 화면을 캡처해 올려 주세요.' },
       { id: 'shoes', label: '신발 정리', tier: 2, strand: '정리', verify: 'photo',
         guide: '신발 두 짝 이상이 모두 같은 방향을 보도록 나란히 놓고 찍어 주세요. 한 켤레면 충분하고, 딱 맞출 필요는 없어요.' },
       { id: 'meal', label: '밥 먹기', tier: 2, strand: '먹기', verify: 'photo',
