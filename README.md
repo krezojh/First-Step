@@ -63,4 +63,4 @@ First Step은 외출과 일상적인 활동에 어려움을 느끼는 은둔형 
 | 이름 | GitHub | Contact |
 | --- | --- | --- |
 | 강주환 | [@krezojh](https://github.com/krezojh) | [rezonance@kaist.ac.kr](mailto:rezonance@kaist.ac.kr) |
-| 이수민 | [@SuminAaronLee](https://github.com/SuminAaronLee) | — |
+| 이수민 | [@SuminAaronLee](https://github.com/SuminAaronLee) | [glasofkqorgh@kaist.ac.kr](mailto:glasofkqorgh@kaist.ac.kr) |
