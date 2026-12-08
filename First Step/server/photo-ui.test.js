@@ -36,3 +36,27 @@ test('actual garden mission screen uses six shared stages and filters unavailabl
     }
   } finally { await server.close(); }
 });
+
+test('big missions open on one preparation step at a time and can be skipped', async () => {
+  const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom' });
+  try {
+    const { MissionVerify } = await server.ssrLoadModule('/src/VerifyMissions.jsx');
+    const { PHOTO_MISSIONS } = await import('../shared/photoMissions.js');
+    for (const [kind, id, skip] of [['water', 'shower', '바로 시작'], ['water', 'dishes', '바로 찍기'], ['soil', 'trash', null], ['soil', 'takeout', '바로 시작']]) {
+      const mission = RESOURCE_MISSIONS[kind].items.find(row => row.id === id);
+      assert.ok(mission?.prep?.length, `${id} has preparation steps`);
+      const html = renderToStaticMarkup(React.createElement(MissionVerify, { userId: 'alice', kind, mission, onClose() {}, onDone() {} }));
+      // 첫 단계 하나만 보이고, 뒤 단계는 아직 보이지 않는다
+      assert.ok(html.includes(mission.prep[0].label)); assert.ok(!html.includes(mission.prep[1].label));
+      assert.ok(html.includes(mission.prep[0].done));
+      // 위에 o─o─o 길이 보인다. 하기 · 찍기 칸까지 더해 그린다(단계 자체가 미션이면 더하지 않는다)
+      const total = mission.prep.length + (mission.verify === 'manual' ? 0 : 1);
+      assert.ok(html.includes(`${total}단계 중 1번째`));
+      // 단계 자체가 미션인 쓰레기 버리기는 건너뛸 것이 없다
+      if (skip) assert.ok(html.includes(skip)); else assert.ok(!html.includes('바로 '));
+      assert.ok(!html.includes('type="file"'));
+    }
+    // 쓰레기는 사진으로 확인하지 않는다
+    assert.ok(!Object.hasOwn(PHOTO_MISSIONS, 'trash'));
+  } finally { await server.close(); }
+});

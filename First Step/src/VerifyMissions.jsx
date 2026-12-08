@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { verificationConfig, verifyPhoto } from './verificationApi.js';
 import './mission-dialog.css';
 import MissionSaveContext from './components/MissionSaveContext.js';
@@ -6,8 +6,10 @@ import Dialog from './components/Dialog.jsx';
 import { deviceStorage, readContent, writeContent } from '../shared/localMissionContent.js';
 import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 import { resourceThemeStyle } from '../shared/resourceThemes.js';
-import { useCamera, useCharging } from './cameraStream.js';
+import { requestMotionPermission, useCamera, useCharging, useStillness } from './cameraStream.js';
 import { createAutoShutter, sharpness, toGray } from '../shared/streamDetect.js';
+import { STEP_TUNE, midiToHz } from '../shared/stepTune.js';
+import { playBell, playNote, wakeSound } from './gentleSound.js';
 
 // 인증 창 모음. 모든 미션이 같은 작은 창을 쓴다.
 // 설명은 미션마다 다르고(RESOURCE_MISSIONS의 guide), 인증 방식만 창의 내용을 바꾼다.
@@ -16,6 +18,7 @@ import { createAutoShutter, sharpness, toGray } from '../shared/streamDetect.js'
 //   accepted            → 바로 완료
 //   retry · uncertain   → 둘 다 '다시'로 다룬다. 같은 안내(미션의 retry 문구)로 한 번 더 찍게 하고,
 //                         두 번째부터는 '인식이 안 되지만 했어요'를 연다. 흐린 사진이 저절로 통과하지는 않는다
+//   오류(판정을 못 받음) → 이것도 한 번으로 센다. 실패든 오류든 두 번이면 위 버튼이 열린다
 //   (서버는 uncertain을 따로 돌려준다. 어떤 미션이 자주 애매한지 보는 데 쓸 수 있다)
 
 const TITLE = { margin: 0, fontSize: 19, fontWeight: 600, color: '#24383c' };
@@ -36,14 +39,73 @@ const FRAME = {
 };
 const SHOT = { width: '100%', borderRadius: 16, display: 'block', maxHeight: 220, objectFit: 'cover' };
 const BIG = { margin: 0, fontSize: 42, fontWeight: 300, textAlign: 'center', color: 'var(--resource-accent, #3c6f63)' };
+// 미션 창의 원칙: 하는 동안 보이는 것(숫자, 그림, 상태)은 요소 색 상자 안에 모으고, 지금 누를 버튼은 요소 색으로 채운다.
+// 상자 밖에는 설명 한 줄까지만 둔다
+const IN_BOX = { margin: 0, fontSize: 14, fontWeight: 600, textAlign: 'center', color: 'var(--resource-accent, #3c6f63)' };
 
-function Shell({ kind, mission, children, onClose }) {
+function Shell({ kind, mission, children, onClose, track }) {
   const saveError = useContext(MissionSaveContext);
   return <Dialog title={mission.label} onClose={onClose} showHeading={false} className="mission-verify-dialog" style={resourceThemeStyle(kind)}>
+    {track && <StepTrack {...track} />}
     <h2 style={TITLE}>{mission.label}</h2><p style={GUIDE}>{mission.guide}</p>
     {children}{saveError && <p role="alert">{saveError}</p>}<button type="button" style={LATER} onClick={onClose}>나중에 할게요</button>
   </Dialog>;
 }
+
+// ── 진행 표시 ─────────────────────────────────────────────────
+// 하는 동작이 단계마다 바뀌는 미션(준비 단계가 있는 미션, 스트레칭)에만 위에 o─o─o 길을 그린다.
+// 같은 동작을 이어 하는 미션(명상, 호흡, 걷기, 녹음, 한 장 찍기)에는 그리지 않는다. 그건 진행이 아니라 시간이 흐르는 것이다. 지난 단계는 채워지고, 지금 단계는 테두리로, 남은 단계는 흐리게.
+// 다음으로 넘어가면 이음선이 천천히 차오르며 한 칸 나아간다. 숫자나 '잘했어요' 같은 말은 붙이지 않는다.
+// done은 소수도 된다. 1.4면 두 번째 칸에 서 있고 세 번째 칸으로 가는 선이 40% 차 있다(걸음 수, 흐른 시간, 겨누기).
+// done이 total이면 마지막 칸까지 다 채운 것이다
+const NODE = (state) => ({
+  flex: 'none', width: 12, height: 12, borderRadius: '50%', boxSizing: 'border-box',
+  border: `2px solid ${state === 'next' ? 'var(--resource-line, #dcd9cd)' : 'var(--resource-accent, #3c6f63)'}`,
+  background: state === 'done' ? 'var(--resource-accent, #3c6f63)' : '#fffdf8',
+  transform: state === 'now' ? 'scale(1.25)' : 'scale(1)',
+  transition: 'background .35s ease .3s, border-color .35s ease .3s, transform .35s ease .3s',
+});
+
+function StepTrack({ total, done }) {
+  // 창이 바뀌며 새로 그려질 때도 한 칸 전에서 시작해 차오른다. 앞 단계에서 이어 걷는 느낌이 끊기지 않게
+  const target = Math.min(done, total);
+  const [at, setAt] = useState(() => Math.max(0, target - 1));
+  useEffect(() => {
+    const timer = setTimeout(() => setAt(target), 40);
+    return () => clearTimeout(timer);
+  }, [target]);
+  const here = Math.floor(at);
+  return (
+    <div role="img" aria-label={at >= total ? `${total}단계 모두` : `${total}단계 중 ${here + 1}번째`}
+      style={{ display: 'flex', alignItems: 'center', width: '100%', maxWidth: 60 * total, margin: '0 auto', padding: '2px 0 4px' }}>
+      {Array.from({ length: total }, (_, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <span style={{ flex: 1, height: 2, margin: '0 5px', borderRadius: 1, background: 'var(--resource-line, #dcd9cd)', overflow: 'hidden' }}>
+              <span style={{ display: 'block', height: '100%', width: `${Math.round(Math.max(0, Math.min(1, at - (i - 1))) * 100)}%`, background: 'var(--resource-accent, #3c6f63)', transition: 'width .4s ease' }} />
+            </span>
+          )}
+          <span style={NODE(i < here || at >= total ? 'done' : i === here ? 'now' : 'next')} />
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+// 무언가 진행 중일 때 말끝에 점이 . → .. → ... 으로 돈다. 화면이 멈춰 있지 않다는 표시다.
+// 글자 폭이 흔들리지 않게 남은 점 자리는 비워 둔다. 움직임 줄이기 설정이면 ...로 멈춘다
+function Dots() {
+  const [n, setN] = useState(1);
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setN(3); return undefined; }
+    const timer = setInterval(() => setN((value) => (value % 3) + 1), 500);
+    return () => clearInterval(timer);
+  }, []);
+  return <span aria-hidden="true">{'.'.repeat(n)}<span style={{ visibility: 'hidden' }}>{'.'.repeat(3 - n)}</span></span>;
+}
+
+// 한 걸음 딛을 때 아주 짧게 떨린다. 진동이 없거나 꺼진 기기에서는 아무 일도 없다
+const tap = () => { try { navigator.vibrate?.(12); } catch { /* 진동이 없는 기기 */ } };
 
 // 업로드 전에 기기에서 다시 그려 크기를 줄이고 사진 메타데이터를 지운다
 async function preparePhoto(file) {
@@ -105,13 +167,16 @@ function useJudge(kind, mission) {
       if (!['accepted', 'retry', 'uncertain'].includes(result.verdict)) {
         throw new Error('확인하지 못했어요. 다시 올려 주세요.');
       }
-      setTries(tries + 1);
+      setTries((value) => value + 1);
       const accepted = result.verdict === 'accepted';
       setStatus(accepted ? 'accepted' : 'retry');
       // 통과는 짧게만 알린다. 무엇을 봤는지 읊으면 감시받는 느낌이 든다
       setMessage(accepted ? '확인했어요' : judge.retry);
     } catch (error) {
       if (!aliveRef.current) return;
+      // 판정을 못 받은 것(네트워크, 시간 초과, 한도, 서버 문제)도 한 번으로 센다.
+      // 앱 쪽 문제로 막혀도 두 번이면 '인식이 안 되지만 했어요'로 끝낼 수 있어야 한다
+      setTries((value) => value + 1);
       setStatus('error');
       setMessage(error.name === 'AbortError'
         ? '확인하지 못했어요. 다시 올려 주세요.'
@@ -147,11 +212,12 @@ const streamModeOf = (mission, judge) => {
   return (mission.verify === 'photo' || mission.verify === 'photoOrCapture') && judge ? 'auto' : null;
 };
 
-export function ShotMission({ userId, kind, mission, onDone, onClose }) {
+export function ShotMission({ userId, kind, mission, onDone, onClose, prepSteps = 0 }) {
   const { judge, status, setStatus, message, setMessage, verify, notice, cameraNotice, tries, settled } = useJudge(kind, mission);
   // 처음 한 번은 카메라를 켜기 전에 자동으로 찍혀 보내진다는 걸 알린다
   const [cameraAgreed, setCameraAgreed] = useState(() => Boolean(readContent(deviceStorage(), userId, 'cameraNotice', false)));
   const agreeCamera = () => {
+    requestMotionPermission();
     try { writeContent(deviceStorage(), userId, 'cameraNotice', true); } catch { /* 이번만 켠다 */ }
     setCameraAgreed(true);
   };
@@ -159,6 +225,7 @@ export function ShotMission({ userId, kind, mission, onDone, onClose }) {
   const [photo, setPhoto] = useState(null);
   const [uploaded, setUploaded] = useState(false);
   const [streamNote, setStreamNote] = useState('');
+  const [aim, setAim] = useState(0);
   // 개발 서버에서만: 자동 셔터가 왜 안 찍는지 보이게 상태와 숫자를 띄운다
   const [debug, setDebug] = useState('');
   const debugTickRef = useRef(0);
@@ -168,7 +235,7 @@ export function ShotMission({ userId, kind, mission, onDone, onClose }) {
   const statusRef = useRef(status);
   const doneRef = useRef(false);
   const shutterRef = useRef(null);
-  if (!shutterRef.current) shutterRef.current = createAutoShutter({ maxShots: 1, stableMs: 450 });
+  if (!shutterRef.current) shutterRef.current = createAutoShutter({ maxShots: 1, stableMs: 450, warmupMs: 800 });
   useEffect(() => { statusRef.current = status; }, [status]);
   useEffect(() => () => { pickRef.current++; }, []);
   const busy = status === 'preparing' || status === 'checking';
@@ -208,6 +275,8 @@ export function ShotMission({ userId, kind, mission, onDone, onClose }) {
   const usesCamera = mode === 'auto';
   const cameraOn = usesCamera && cameraAgreed && !leaving && !uploaded;
   const askCamera = usesCamera && !cameraAgreed && !uploaded && !leaving;
+  // 흔들림은 휴대폰의 움직임 센서로 잰다. 센서가 없으면 화면 변화로 본다
+  const isStill = useStillness(cameraOn);
   // 자동 셔터나 '지금 찍기'로 고른 한 장을 판정에 보낸다
   const shoot = () => {
     if (!judge || statusRef.current === 'checking' || doneRef.current) return;
@@ -220,10 +289,15 @@ export function ShotMission({ userId, kind, mission, onDone, onClose }) {
     if (doneRef.current || statusRef.current === 'checking') return;
     const gray = toGray(image.data);
     const sharp = sharpness(gray, image.width, image.height);
-    const result = shutterRef.current.push({ t, gray, sharp });
+    const still = isStill(t);
+    const result = shutterRef.current.push({ t, gray, sharp, still });
+    // 멈춘 정도를 길에 보여 준다. 숫자가 조금 바뀔 때마다 다시 그리지 않게 0.1 단위로만 옮긴다
+    const steady = Math.round(shutterRef.current.steadiness * 10) / 10;
+    setAim((value) => (value === steady ? value : steady));
     if (import.meta.env.DEV && (debugTickRef.current++ % 4 === 0 || result === 'shoot')) {
       const diff = shutterRef.current.lastDiff;
-      setDebug(`[개발] ${result} · 흔들림 ${Number.isFinite(diff) ? diff.toFixed(1) : '-'}(10 이하) · 또렷함 ${sharp.toFixed(0)}(12 이상) · 보낸 수 ${shutterRef.current.shots}`);
+      const shake = typeof still === 'boolean' ? `센서 ${still ? '멈춤' : '움직임'}` : `화면 흔들림 ${Number.isFinite(diff) ? diff.toFixed(1) : '-'}(10 이하)`;
+      setDebug(`[개발] ${result} · ${shake} · 또렷함 ${sharp.toFixed(0)}(12 이상) · 보낸 수 ${shutterRef.current.shots}`);
     }
     if (result === 'shoot') shoot();
     if (result === 'exhausted') setStreamNote("안내대로 고쳐서 비추고 '지금 찍기'를 눌러 주세요.");
@@ -255,13 +329,20 @@ export function ShotMission({ userId, kind, mission, onDone, onClose }) {
     : streamNote || hint;
 
   // 상태는 화면 아래 한 줄로 모은다. 확인 중 > 판정 결과 > 카메라·충전 안내 순으로 하나만 보인다
-  const statusText = busy ? '확인하고 있어요…'
+  const statusText = busy ? <>확인하고 있어요<Dots /></>
     : message || (leaving ? '' : mode === 'charge' ? streamNote : cameraNote);
   const canUpload = !usesCamera || uploaded || mission.verify === 'photoOrCapture'
     || camera.state === 'denied' || camera.state === 'unsupported';
+  // 준비 단계를 밟고 왔으면 찍기가 길의 마지막 칸이다. 겨누다 멈추면 그 칸으로 가는 선이 조금씩 차고,
+  // 확인하는 동안 더 차고, 통과하면 끝까지 찬다
+  const shotStage = leaving ? 3
+    : busy ? 2
+    : live ? Math.min(1, aim)
+    : 0;
+  const track = prepSteps ? { total: prepSteps + 1, done: prepSteps + shotStage / 3 } : null;
 
   return (
-    <Shell kind={kind} mission={mission} onClose={onClose}>
+    <Shell kind={kind} mission={mission} onClose={onClose} track={track}>
       {askCamera && (
         <div style={{ ...FRAME, gap: 12, padding: 16, color: '#56676a', lineHeight: 1.6 }}>
           <span>카메라에 비추고 잠깐 멈추면 한 장이 저절로 찍혀요. 그 한 장만 확인을 위해 보내고, 앱 서버에는 남지 않아요.</span>
@@ -298,28 +379,103 @@ export function ShotMission({ userId, kind, mission, onDone, onClose }) {
 
 // ── 시종버튼 ──────────────────────────────────────────────────
 // 시작을 누르면 폰을 내려놓고, 끝나면 돌아와 누른다.
-// 끝 버튼을 잊어도 완료할 수 있고, 길이는 재지만 평가하거나 기록하지 않는다
-export function BracketMission({ userId, kind, mission, onDone, onClose }) {
-  const [startedAt, setStartedAt] = useState(() => {
+// 끝 버튼을 잊어도 완료할 수 있다. 시간은 재지 않는다. 씻는 일에 걸린 시간을 세는 건 지켜보는 일이 된다
+const openBracketAt = (userId, kind, mission) => {
+  try {
     const open = readContent(deviceStorage(), userId, 'bracket');
     return open && open.kind === kind && open.id === mission.id ? open.startedAt : null;
-  });
+  } catch { return null; }
+};
+
+export function BracketMission({ userId, kind, mission, onDone, onClose, autoStart = false, prepSteps = 0 }) {
+  const [startedAt, setStartedAt] = useState(() => openBracketAt(userId, kind, mission));
+  const [finished, setFinished] = useState(false);
 
   const start = () => {
-    const now = Date.now();
-    setStartedAt(now);
-    try { writeContent(deviceStorage(), userId, 'bracket', { kind, id: mission.id, startedAt: now }); } catch { /* Session can continue. */ }
+    const at = Date.now();
+    setStartedAt(at);
+    try { writeContent(deviceStorage(), userId, 'bracket', { kind, id: mission.id, startedAt: at }); } catch { /* Session can continue. */ }
   };
+  // 준비 단계의 마지막을 눌렀으면 시작을 한 번 더 누르게 하지 않는다
+  useEffect(() => { if (autoStart && !startedAt) start(); }, []);
 
-  const finish = () => { try { writeContent(deviceStorage(), userId, 'bracket', null); } catch { /* Session can continue. */ } onDone(null); };
+  const finish = () => {
+    if (finished) return;
+    try { writeContent(deviceStorage(), userId, 'bracket', null); } catch { /* Session can continue. */ }
+    // 길이 있으면 마지막 칸이 차오르는 걸 보고 닫힌다
+    if (!prepSteps) { onDone(null); return; }
+    tap(); setFinished(true);
+    setTimeout(() => onDone(null), 650);
+  };
+  // 준비 단계를 밟고 왔으면 '하는 중'이 마지막 칸이다
+  const track = prepSteps ? { total: prepSteps + 1, done: finished ? prepSteps + 1 : prepSteps } : null;
 
   return (
-    <Shell kind={kind} mission={mission} onClose={onClose}>
+    <Shell kind={kind} mission={mission} onClose={onClose} track={track}>
+      {startedAt && (
+        <div style={{ ...FRAME, minHeight: 96, padding: 18, color: '#24383c', fontSize: 16, lineHeight: 1.6 }}>
+          <span role="status">{mission.during ?? '하는 중'}{!finished && <Dots />}</span>
+        </div>
+      )}
       {startedAt
         ? <button type="button" style={PRIMARY} onClick={finish}>끝났어요</button>
         : <button type="button" style={PRIMARY} onClick={start}>시작</button>}
     </Shell>
   );
+}
+
+// ── 준비 단계 ─────────────────────────────────────────────────
+// 시작이 어려운 큰 미션(mission.prep)은 하러 가기까지를 몇 단계로 나눠 하나씩 보여 준다.
+// 한 번에 한 단계만 보이고, 누르면 칭찬 없이 다음으로 넘어간다. 언제든 건너뛰고 바로 할 수 있다.
+// 확인 방식이 'manual'인 미션은 단계 자체가 미션이라 건너뛰기가 없고, 마지막 단계를 누르면 끝난다.
+// 위의 길(StepTrack)은 준비 단계에 마지막 한 칸(하기 · 찍기)을 더해 그린다. 'manual'은 준비 단계가 곧 전부다
+const STEP_IN = '@keyframes fs-step-in { from { opacity: 0; transform: translateY(4px); } } @media (prefers-reduced-motion: reduce) { .fs-step-text { animation: none !important; } }';
+
+function PrepSteps({ kind, mission, onReady, onClose }) {
+  const steps = mission.prep;
+  const manual = mission.verify === 'manual';
+  const [index, setIndex] = useState(0);
+  const step = steps[Math.min(index, steps.length - 1)];
+  const next = () => {
+    if (index >= steps.length) return;
+    tap();
+    if (index + 1 < steps.length) { setIndex(index + 1); return; }
+    // 마지막 단계: 'manual'은 마지막 칸이 차오르는 걸 보고 끝나고, 나머지는 하기 · 찍기 칸으로 넘어간다
+    if (manual) { setIndex(steps.length); setTimeout(() => onReady(false), 650); return; }
+    onReady(false);
+  };
+  return (
+    <Shell kind={kind} mission={mission} onClose={onClose} track={{ total: steps.length + (manual ? 0 : 1), done: index }}>
+      <style>{STEP_IN}</style>
+      <div style={{ ...FRAME, minHeight: 96, padding: 18, color: '#24383c', fontSize: 16, lineHeight: 1.6 }}>
+        <span key={index} className="fs-step-text" role="status" aria-live="polite" style={{ animation: 'fs-step-in .35s ease' }}>{step.label}</span>
+      </div>
+      <button type="button" style={PRIMARY} onClick={next}>{step.done}</button>
+      {!manual && (
+        <button type="button" style={BTN} onClick={() => onReady(true)}>{mission.verify === 'bracket' ? '바로 시작' : '바로 찍기'}</button>
+      )}
+    </Shell>
+  );
+}
+
+// ── 화면 켜 두기 ───────────────────────────────────────────────
+// 화면이 꺼지면 걸음도 못 세고 명상 종도 제때 못 울린다. 하는 동안만 화면을 켜 둔다(지원하는 기기만)
+function useWakeLock(active) {
+  const [awake, setAwake] = useState(false);
+  useEffect(() => {
+    if (!active || typeof navigator === 'undefined' || !navigator.wakeLock) return undefined;
+    let lock = null;
+    let alive = true;
+    const request = () => navigator.wakeLock.request('screen')
+      .then((sentinel) => { if (!alive) { sentinel.release(); return; } lock = sentinel; setAwake(true); })
+      .catch(() => setAwake(false));
+    request();
+    // 다른 앱에 다녀오면 잠금이 풀리므로 돌아올 때 다시 건다
+    const onVisible = () => { if (!document.hidden) request(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { alive = false; document.removeEventListener('visibilitychange', onVisible); lock?.release().catch(() => {}); setAwake(false); };
+  }, [active]);
+  return awake;
 }
 
 // ── 타이머 ────────────────────────────────────────────────────
@@ -329,15 +485,27 @@ export function TimerMission({ kind, mission, onDone, onClose }) {
   const elapsed = useElapsed(total);
   const left = Math.max(0, total - elapsed.seconds);
   const done = elapsed.started && left === 0;
+  // 눈을 감고 있으니 화면 대신 소리로 같이 있는다. 시작은 조용히, 끝날 때 종이 한 번 울린다
+  useWakeLock(elapsed.started && !done);
+  // 종이 울리고 눈을 뜰 틈을 둔 뒤 저절로 닫힌다. 버튼을 한 번 더 누르게 하지 않는다
+  useEffect(() => {
+    if (!done) return undefined;
+    playBell();
+    const timer = setTimeout(() => onDone(null), 2500);
+    return () => clearTimeout(timer);
+  }, [done]);
+  // 종은 끝을 알리는 일이라 효과음 설정과 따로 간다(소리 크기는 기기 음량을 따른다)
+  const begin = () => { wakeSound({ always: true }); elapsed.start(); };
 
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
-      <p style={BIG}>
-        {String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}
-      </p>
-      {!elapsed.started && <button type="button" style={BTN} onClick={elapsed.start}>시작</button>}
-      {elapsed.started && !done && <p style={{ ...NOTE, textAlign: 'center' }}>끝나면 진동으로 알려 드려요.</p>}
-      {done && <button type="button" style={PRIMARY} onClick={() => onDone(null)}>다 했어요</button>}
+      <div style={{ ...FRAME, minHeight: 120, gap: 4 }}>
+        <p style={BIG}>
+          {String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}
+        </p>
+        {done && <p style={IN_BOX}>끝났어요</p>}
+      </div>
+      {!elapsed.started && <button type="button" style={PRIMARY} onClick={begin}>시작</button>}
     </Shell>
   );
 }
@@ -470,12 +638,12 @@ function StretchFigure({ pose, seconds }) {
     );
   }
   return (
-    <div style={{ ...FRAME, minHeight: 150 }}>
+    <>
       <style>{POSE_CSS}</style>
-      <svg className="fs-pose" viewBox="0 0 120 120" width="170" height="170" aria-hidden="true">
+      <svg className="fs-pose" viewBox="0 0 120 120" width="160" height="160" aria-hidden="true">
         {figure}
       </svg>
-    </div>
+    </>
   );
 }
 
@@ -511,31 +679,45 @@ export function GuidedMission({ kind, mission, onDone, onClose }) {
   const perRound = Math.max(1, (mission.phases ?? []).length);
   const round = Math.min(rounds, Math.floor(index / perRound) + 1);
 
-  // 들숨에 커지고 날숨에 작아진다. 1초마다 그려도 전환이 이어 붙여 준다
-  const ratio = phase && phase.seconds ? Math.min(1, into / phase.seconds) : 0;
-  const scale = phase?.scale === 'in' ? 0.55 + 0.45 * ratio
-    : phase?.scale === 'out' ? 1 - 0.45 * ratio : 1;
+  // 들숨에 커지고 날숨에 작아진다. 단계가 바뀌는 순간 그 단계의 끝 크기를 주고, 단계 길이 그대로 천천히 옮겨 가게 한다.
+  // (1초마다 조금씩 키우면 화면이 한 박자 늦게 따라와 글자와 어긋나 보인다)
+  const scale = !clock.started || done ? 0.55 : phase?.scale === 'in' ? 1 : phase?.scale === 'out' ? 0.55 : 1;
+  const breath = !clock.started || done ? 'transform .6s ease' : `transform ${phase.seconds}s ease-in-out`;
+  const label = done ? '끝났어요' : clock.started ? phase.label : '';
+  // 끝까지 따라왔으면 '끝났어요'를 잠깐 보여 주고 저절로 닫힌다
+  useEffect(() => {
+    if (!done || !clock.started) return undefined;
+    const timer = setTimeout(() => onDone(null), 1500);
+    return () => clearTimeout(timer);
+  }, [done, clock.started]);
 
   return (
-    <Shell kind={kind} mission={mission} onClose={onClose}>
+    <Shell kind={kind} mission={mission} onClose={onClose}
+      track={phases.some((row) => row.pose)
+        ? { total: phases.length, done: done ? phases.length : clock.started ? index + into / phase.seconds : 0 }
+        : null}>
       {phase?.scale && (
-        <div style={{ ...FRAME, minHeight: 150 }}>
-          <div style={{
-            width: 100, height: 100, borderRadius: '50%',
-            background: 'var(--resource-accent, #3c6f63)', opacity: 0.25,
-            transform: `scale(${(done ? 0.55 : scale).toFixed(3)})`,
-            transition: 'transform 1s linear',
-          }} />
+        <div style={{ ...FRAME, minHeight: 170, gap: 8 }}>
+          {/* 동그라미는 숨을 따라 커지고 작아지고, 남은 초는 그 한가운데에 가만히 있다 */}
+          <div style={{ position: 'relative', width: 110, height: 110, display: 'grid', placeItems: 'center' }}>
+            <div style={{
+              position: 'absolute', inset: 5, borderRadius: '50%',
+              background: 'var(--resource-accent, #3c6f63)', opacity: 0.25,
+              transform: `scale(${scale})`, transition: breath,
+            }} />
+            {clock.started && !done && <span style={{ ...BIG, position: 'relative', fontSize: 34 }}>{left}</span>}
+          </div>
+          {label && <p style={IN_BOX}>{label}{!done && rounds > 1 ? ` · ${round}/${rounds}` : ''}</p>}
         </div>
       )}
-      {phase?.pose && !done && <StretchFigure key={`${index}-${clock.started}`} pose={phase.pose} seconds={phase.seconds} />}
-      <p style={{ ...STATUS, textAlign: 'center', fontWeight: 600 }}>
-        {done ? '끝났어요' : `${phase.label}${rounds > 1 ? ` · ${round}/${rounds}번째` : ''}`}
-      </p>
-      {!done && phase.hint && <p style={{ ...NOTE, textAlign: 'center' }}>{phase.hint}</p>}
-      <p style={BIG}>{left}</p>
-      {!clock.started && total > 0 && <button type="button" style={BTN} onClick={clock.start}>시작</button>}
-      {done && <button type="button" style={PRIMARY} onClick={() => onDone(null)}>다 했어요</button>}
+      {phase?.pose && (
+        <div style={{ ...FRAME, minHeight: 150, gap: 4 }}>
+          {!done && <StretchFigure key={`${index}-${clock.started}`} pose={phase.pose} seconds={phase.seconds} />}
+          {label && <p style={IN_BOX}>{label}{clock.started && !done ? ` · ${left}` : ''}</p>}
+        </div>
+      )}
+      {clock.started && !done && phase.hint && <p style={{ ...NOTE, textAlign: 'center' }}>{phase.hint}</p>}
+      {!clock.started && total > 0 && <button type="button" style={PRIMARY} onClick={clock.start}>시작</button>}
     </Shell>
   );
 }
@@ -567,7 +749,7 @@ export function NoteMission({ userId, kind, mission, onDone, onClose }) {
         rows={4} maxLength={2000} aria-label="오늘의 메모"
         placeholder="오늘은"
         style={{
-          width: '100%', padding: 12, borderRadius: 14, border: '1.5px solid #dcd9cd',
+          width: '100%', padding: 12, borderRadius: 14, border: '1.5px solid var(--resource-line, #dcd9cd)',
           background: '#fff', fontSize: 15, lineHeight: 1.6, resize: 'none',
           fontFamily: 'inherit', color: '#24383c', boxSizing: 'border-box',
         }}
@@ -587,6 +769,39 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
   const [tooShort, setTooShort] = useState(false);
   const recorderRef = useRef(null);
   const startedAtRef = useRef(0);
+  // 앱이 같이 듣고 있다는 표시. 들리는 소리 크기만큼 동그라미가 부푼다. 파형처럼 분석하는 화면은 쓰지 않는다
+  const [level, setLevel] = useState(0);
+  const listenRef = useRef(null);
+  const stopListening = () => {
+    const listen = listenRef.current;
+    listenRef.current = null;
+    if (!listen) return;
+    cancelAnimationFrame(listen.frame);
+    listen.context.close().catch(() => {});
+    setLevel(0);
+  };
+  const listenTo = (stream) => {
+    try {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return;
+      const context = new Context();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 512;
+      context.createMediaStreamSource(stream).connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      const listen = { context, frame: 0, at: 0 };
+      const tick = (t) => {
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (const v of data) sum += ((v - 128) / 128) ** 2;
+        // 1초에 열다섯 번쯤만 다시 그린다
+        if (t - listen.at > 66) { listen.at = t; setLevel(Math.min(1, Math.sqrt(sum / data.length) * 5)); }
+        listen.frame = requestAnimationFrame(tick);
+      };
+      listen.frame = requestAnimationFrame(tick);
+      listenRef.current = listen;
+    } catch { /* 동그라미 없이도 녹음은 된다 */ }
+  };
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
 
@@ -596,6 +811,7 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
+      stopListening();
       if (recorderRef.current) recorderRef.current.onstop = null;
       try { recorderRef.current?.stop(); } catch { /* Already stopped. */ }
       streamRef.current?.getTracks().forEach(track => track.stop());
@@ -614,6 +830,7 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
       chunksRef.current = [];
       recorder.ondataavailable = (event) => { if (event.data.size) chunksRef.current.push(event.data); };
       recorder.onstop = () => {
+        stopListening();
         stream.getTracks().forEach((track) => track.stop());
         if (!aliveRef.current) return;
         // 너무 짧으면 눌렀다 뗀 것으로 보고 담지 않는다
@@ -627,6 +844,7 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
       setTooShort(false);
       recorder.start();
       recorderRef.current = recorder;
+      listenTo(stream);
       setState('recording');
     } catch { if (aliveRef.current) setState('blocked'); }
     finally { startingRef.current = false; }
@@ -636,12 +854,24 @@ export function RecordMission({ kind, mission, onDone, onClose }) {
 
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
+      {state === 'recording' && (
+        <div style={{ ...FRAME, minHeight: 150, gap: 6 }}>
+          <div aria-hidden="true" style={{
+            width: 100, height: 100, borderRadius: '50%',
+            background: 'var(--resource-accent, #3c6f63)', opacity: 0.25,
+            transform: `scale(${(0.55 + 0.45 * level).toFixed(3)})`,
+            transition: 'transform .12s linear',
+          }} />
+          <p style={IN_BOX} role="status">담는 중<Dots /></p>
+        </div>
+      )}
+
       {/* 노래처럼 자기 목소리가 담기는 미션은 되들려주지 않는다. 들린다는 생각만으로도 입이 닫힌다 */}
       {url && mission.replay !== false ? <audio src={url} controls style={{ width: '100%' }} /> : null}
       {state === 'recording'
-        ? <button type="button" style={BTN} onClick={stop}>멈추기</button>
+        ? <button type="button" style={PRIMARY} onClick={stop}>멈추기</button>
         : state !== 'blocked'
-          ? <button type="button" style={BTN} onClick={start}>{url ? '다시 담기' : '담기'}</button>
+          ? <button type="button" style={url ? BTN : PRIMARY} onClick={start}>{url ? '다시 담기' : '담기'}</button>
           : null}
       <p style={NOTE}>
         {state === 'blocked'
@@ -667,21 +897,16 @@ export function StepMission({ kind, mission, onDone, onClose }) {
   const [count, setCount] = useState(0);
   const [state, setState] = useState('idle'); // idle · counting · blocked
   const lastRef = useRef({ magnitude: 0, at: 0, rising: false });
-  // 주머니에 넣으면 화면이 꺼져 걸음을 못 센다. 세는 동안 화면을 켜 둔다(지원하는 기기만)
-  const [awake, setAwake] = useState(false);
+  // 주머니에 넣으면 화면이 꺼져 걸음을 못 센다. 세는 동안 화면을 켜 둔다
+  const awake = useWakeLock(state === 'counting' && count < goal);
+  // 한 걸음에 한 음. 걸음이 노래가 되고, 100걸음이면 한 곡이 끝난다. 멈추면 노래도 멈춘다
+  const sungRef = useRef(0);
   useEffect(() => {
-    if (state !== 'counting' || count >= goal || !navigator.wakeLock) return undefined;
-    let lock = null;
-    let alive = true;
-    const request = () => navigator.wakeLock.request('screen')
-      .then((sentinel) => { if (!alive) { sentinel.release(); return; } lock = sentinel; setAwake(true); })
-      .catch(() => setAwake(false));
-    request();
-    // 다른 앱에 다녀오면 잠금이 풀리므로 돌아올 때 다시 건다
-    const onVisible = () => { if (!document.hidden) request(); };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => { alive = false; document.removeEventListener('visibilitychange', onVisible); lock?.release().catch(() => {}); setAwake(false); };
-  }, [state, count >= goal]);
+    while (sungRef.current < Math.min(count, goal, STEP_TUNE.length)) {
+      playNote(midiToHz(STEP_TUNE[sungRef.current]));
+      sungRef.current += 1;
+    }
+  }, [count]);
 
   useEffect(() => {
     if (state !== 'counting') return undefined;
@@ -705,6 +930,7 @@ export function StepMission({ kind, mission, onDone, onClose }) {
   }, [state]);
 
   const start = async () => {
+    wakeSound();
     const api = window.DeviceMotionEvent;
     if (!api) { setState('blocked'); return; }
     try {
@@ -719,12 +945,14 @@ export function StepMission({ kind, mission, onDone, onClose }) {
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
       {state === 'counting' && (
-        <p style={BIG}>{Math.min(count, goal)}<span style={{ fontSize: 16, color: '#8a9799' }}> / {goal}</span></p>
+        <div style={{ ...FRAME, minHeight: 120 }}>
+          <p style={BIG}>{Math.min(count, goal)}<span style={{ fontSize: 16, color: '#8a9799' }}> / {goal}</span></p>
+        </div>
       )}
       {state === 'counting' && count < goal && (
-        <p style={NOTE}>{awake ? '화면은 켜 둘게요. 주머니에 넣고 걸어 주세요.' : '화면을 켠 채로 걸어 주세요.'}</p>
+        <p style={NOTE}>{awake ? '화면은 켜 둘게요.' : '화면을 켠 채로 걸어 주세요.'}</p>
       )}
-      {state === 'idle' && <button type="button" style={BTN} onClick={start}>세기 시작</button>}
+      {state === 'idle' && <button type="button" style={PRIMARY} onClick={start}>세기 시작</button>}
       {state === 'blocked' && (
         <p style={NOTE}>이 기기에서는 걸음을 셀 수 없어요. 다른 미션을 골라 주세요.</p>
       )}
@@ -737,18 +965,31 @@ export function StepMission({ kind, mission, onDone, onClose }) {
 // ── 창 고르기 ─────────────────────────────────────────────────
 export function MissionVerify({ userId, kind, mission, onDone, onClose }) {
   if (!mission) return null;
+  return <MissionBody key={`${kind}-${mission.id}`} userId={userId} kind={kind} mission={mission} onDone={onDone} onClose={onClose} />;
+}
+
+function MissionBody({ userId, kind, mission, onDone, onClose }) {
+  // 준비 단계가 있는 미션은 그것부터 보인다. 이미 시작해 둔 시종 미션은 준비를 다시 묻지 않는다.
+  // prep: null(준비 중) · 'walked'(끝까지 밟음) · 'skipped'(건너뜀) · 'none'(준비 단계 없음). 건너뛰었으면 위의 길을 그리지 않는다
+  const steps = mission.prep?.length ?? 0;
+  const [prep, setPrep] = useState(() => (!steps ? 'none'
+    : mission.verify === 'bracket' && openBracketAt(userId, kind, mission) !== null ? 'walked' : null));
+  const [autoStart, setAutoStart] = useState(false);
   const props = { userId, kind, mission, onDone, onClose };
+  if (mission.verify === 'manual' && steps) return <PrepSteps {...props} onReady={() => onDone(null)} />;
+  if (prep === null) return <PrepSteps {...props} onReady={(skipped) => { setAutoStart(true); setPrep(skipped ? 'skipped' : 'walked'); }} />;
+  const prepSteps = prep === 'walked' ? steps : 0;
   switch (mission.verify) {
     case 'capture':
-    case 'photoOrCapture': return <ShotMission {...props} />;
-    case 'bracket': return <BracketMission {...props} />;
+    case 'photoOrCapture': return <ShotMission {...props} prepSteps={prepSteps} />;
+    case 'bracket': return <BracketMission {...props} autoStart={autoStart} prepSteps={prepSteps} />;
     case 'timer': return <TimerMission {...props} />;
     case 'guided': return <GuidedMission {...props} />;
     case 'note': return <NoteMission {...props} />;
     case 'record': return <RecordMission {...props} />;
     case 'steps': return <StepMission {...props} />;
     case 'photo':
-    default: return <ShotMission {...props} />;
+    default: return <ShotMission {...props} prepSteps={prepSteps} />;
   }
 }
 
