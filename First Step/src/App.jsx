@@ -14,6 +14,7 @@ import { RESOURCE_KINDS, EMPTY_COUNTS, VESSEL, SUPPLY_SHAPE, FLOWERS, ROLES, TIE
 import { assetUrl } from '../shared/imageAssets.js';
 import { PLANT_GROUND, PLANT_ART } from './features/garden/plantArt.js';
 import { GardenPebbles } from './features/garden/GardenTraces.jsx';
+import { deviceStorage, readContent, writeContent } from '../shared/localMissionContent.js';
 
 const BASE_URL =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
@@ -779,13 +780,21 @@ export default function App({ userId, view = 'flower', flower = 'crocus', initia
     const now = Date.now();
     setCeremonyAt(now);
     setPebbleGlowAt(now);
+    // 기록 탭에 정원에서 일어난 일로 남긴다(이 기기에만). 같은 단계를 두 번 적지 않는다
+    try {
+      const events = readContent(deviceStorage(), userId, 'garden-events', []);
+      if (!events.some((event) => event.stage === arrived && event.flower === flower && event.at > now - 86400000)) {
+        writeContent(deviceStorage(), userId, 'garden-events', [...events, { at: now, stage: arrived, flower }].slice(-500));
+        window.dispatchEvent(new CustomEvent('first-step:garden-event'));
+      }
+    } catch { /* 못 적으면 기록에만 빠진다 */ }
     onPlaySound?.('growth');
     if (!reduceMotion) {
       // 새 그림이 겹쳐 나타나는 동안 한 번 부풀었다 자리를 잡는다(1 → 1.06 → 1)
       flowerControls.start({ scale: [0.97, 1.06, 1], transition: { duration: 1.6, ease: [0.22, 1, 0.36, 1] } });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGrowing, stage, userId]);
+  }, [isGrowing, stage, userId, flower]);
   useEffect(() => {
     if (!ceremonyAt) return undefined;
     const timer = setTimeout(() => setCeremonyAt(0), 3200);

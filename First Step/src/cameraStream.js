@@ -76,6 +76,43 @@ export function useCamera({ active, onSample }) {
   return { videoRef, state, capture };
 }
 
+// ── 휴대폰이 멈췄는지 ──
+// 자동 셔터의 흔들림을 화면 대신 움직임 센서로 잰다. 어두운 방에서도, 화면 속에 움직이는 게 있어도 흔들리지 않는다.
+// 돌려주는 함수는 true(멈춤) · false(움직이는 중) · undefined(센서 값이 없음. 그때 자동 셔터는 화면 변화로 본다)
+const STILL_ROTATION = 8; // 도/초. 손에 든 잔떨림은 넘기고, 겨누며 돌리는 움직임은 잡는다
+const STILL_ACCEL = 0.4; // m/s², 중력을 뺀 흔들림
+const STILL_HOLD_MS = 150; // 마지막 움직임 뒤 이만큼 조용해야 멈춘 것으로 본다
+
+export function useStillness(active) {
+  const lastMoveRef = useRef(0);
+  const seenRef = useRef(false);
+  useEffect(() => {
+    if (!active || typeof window === 'undefined' || !('DeviceMotionEvent' in window)) return undefined;
+    const onMotion = (event) => {
+      const r = event.rotationRate;
+      const a = event.acceleration;
+      const hasR = Boolean(r) && [r.alpha, r.beta, r.gamma].some((v) => typeof v === 'number');
+      const hasA = Boolean(a) && [a.x, a.y, a.z].some((v) => typeof v === 'number');
+      if (!hasR && !hasA) return;
+      seenRef.current = true;
+      const turn = hasR ? Math.hypot(r.alpha ?? 0, r.beta ?? 0, r.gamma ?? 0) : 0;
+      const shake = hasA ? Math.hypot(a.x ?? 0, a.y ?? 0, a.z ?? 0) : 0;
+      if (turn > STILL_ROTATION || shake > STILL_ACCEL) lastMoveRef.current = performance.now();
+    };
+    window.addEventListener('devicemotion', onMotion);
+    return () => { window.removeEventListener('devicemotion', onMotion); seenRef.current = false; };
+  }, [active]);
+  return useCallback((now = performance.now()) => (seenRef.current ? now - lastMoveRef.current > STILL_HOLD_MS : undefined), []);
+}
+
+// 아이폰은 움직임 센서를 쓰려면 사용자가 누른 순간에 한 번 물어야 한다. 거절해도 화면 변화로 찍힌다
+export function requestMotionPermission() {
+  try {
+    const api = typeof window !== 'undefined' ? window.DeviceMotionEvent : null;
+    if (typeof api?.requestPermission === 'function') api.requestPermission().catch(() => {});
+  } catch { /* 묻지 못해도 화면 변화로 찍힌다 */ }
+}
+
 // 충전 중인지. 알 수 없으면 null(아이폰 사파리 등). 안드로이드 크롬과 앱(WebView)은 알 수 있다
 export function useCharging(active) {
   const [charging, setCharging] = useState(null);

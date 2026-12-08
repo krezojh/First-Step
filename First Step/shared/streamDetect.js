@@ -43,32 +43,47 @@ export function frameDiff(a, b) {
 }
 
 // ── 자동 셔터 ──────────────────────────────────────────────
-// 화면이 0.6초 동안 거의 움직이지 않고(차이 10 이하. 손에 든 휴대폰의 잔떨림과 어두운 곳의 잡티는 넘긴다),
-// 너무 흐리지 않으면 한 장을 쏜다.
+// 손에 든 휴대폰이 0.6초 동안 멈추고, 너무 흐리지 않으면 한 장을 쏜다.
+// 멈췄는지는 휴대폰의 움직임 센서(still)로 먼저 본다. 화면 변화로 보면 어두운 방의 잡티나
+// 화면 속에서 움직이는 것(사람, TV)까지 흔들림으로 잡힌다. 센서 값이 없을 때만 화면 차이로 본다
+// (차이 10 이하. 손에 든 휴대폰의 잔떨림과 어두운 곳의 잡티는 넘긴다).
+// 카메라가 막 켜졌을 때는 노출과 초점이 자리를 잡는 중이라 warmupMs 동안은 쏘지 않는다.
+// 센서로 멈춘 게 확실한데도 흐리게만 나오면(어둡거나 무늬가 없는 장면) lowLightMs를 더 기다린 뒤 그대로 쏜다.
 // 한 번 보낸 뒤에는 장면이 꽤 바뀌고(마지막으로 보낸 장면과 차이 18 이상) 3초가 지나야 다시 쏜다.
 // 한 번 열 때 최대 maxShots장까지만 자동으로 보낸다(판정 비용과 의도치 않은 전송을 막는다)
 export function createAutoShutter({
   stableMs = 600, diffMax = 10, sharpMin = 12, changeMin = 18, minGapMs = 3000, maxShots = 4,
+  warmupMs = 0, lowLightMs = 1200,
 } = {}) {
   let prev = null;
+  let startedAt = null;
   let stableSince = null;
   let lastShot = null;
   let lastShotAt = -Infinity;
   let shots = 0;
   let lastDiff = 0;
+  let lastT = 0;
   return {
     get shots() { return shots; },
+    // 지금 얼마나 멈춰 있는지(0~1). 1이 되면 셔터가 눌릴 차례다. 화면의 진행 표시에 쓴다
+    get steadiness() { return stableSince === null ? 0 : Math.min(1, (lastT - stableSince) / stableMs); },
     get lastDiff() { return lastDiff; },
     get exhausted() { return shots >= maxShots; },
-    push({ t, gray, sharp }) {
+    // still: 센서가 본 멈춤(true · false). 센서가 없으면 undefined
+    push({ t, gray, sharp, still }) {
       const diff = frameDiff(prev, gray);
       lastDiff = diff;
       prev = gray;
-      if (diff > diffMax) { stableSince = null; return 'moving'; }
+      lastT = t;
+      if (startedAt === null) startedAt = t;
+      const sensed = typeof still === 'boolean';
+      const steady = sensed ? still : diff <= diffMax;
+      if (!steady) { stableSince = null; return 'moving'; }
+      if (t - startedAt < warmupMs) { stableSince = null; return 'warming'; }
       if (stableSince === null) stableSince = t;
       if (shots >= maxShots) return 'exhausted';
       if (t - stableSince < stableMs) return 'steadying';
-      if (sharp < sharpMin) return 'blurry';
+      if (sharp < sharpMin && !(sensed && t - stableSince >= stableMs + lowLightMs)) return 'blurry';
       if (t - lastShotAt < minGapMs) return 'waiting';
       if (lastShot && frameDiff(lastShot, gray) < changeMin) return 'same';
       lastShot = gray;
@@ -79,4 +94,3 @@ export function createAutoShutter({
     },
   };
 }
-

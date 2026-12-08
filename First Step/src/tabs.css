@@ -163,7 +163,22 @@
 .fs-time-slider input { width: 100%; min-height: 32px; accent-color: #4e765e; }
 
 .fs-history { margin: 0 0 28px; }
-.fs-history > h2 { font-size: 20px; color: #36543e; }
+.fs-history-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.fs-history-top h2 { margin: 0; font-size: 20px; color: #36543e; }
+.fs-history-top .fs-text-button { min-height: 44px; font-size: 13px; color: #4e765e; }
+.fs-history-text { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: #fffdf8; color: #2f3a3f; font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: keep-all; }
+.fs-history.is-veiled .fs-history-thumbnail img { filter: blur(16px); }
+.fs-history-event { display: flex; align-items: center; gap: 8px; padding: 2px 6px; color: #4e765e; font-size: 14px; }
+.fs-history-event p { flex: 1; margin: 0; font-weight: 700; }
+.fs-history-event time { font-size: 12px; color: #66716a; font-variant-numeric: tabular-nums; }
+.fs-history-chapter { margin-top: 22px; border: 1px solid #e4e2d8; border-radius: 18px; background: #fffdf8; }
+.fs-history-chapter > summary { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.fs-history-chapter > summary::-webkit-details-marker { display: none; }
+.fs-history-chapter > summary img { width: 56px; height: 56px; object-fit: contain; }
+.fs-history-chapter > summary strong { display: block; font-size: 16px; color: #36543e; }
+.fs-history-chapter > summary small { font-size: 12px; color: #66716a; }
+.fs-history-chapter[open] > summary { border-bottom: 1px solid #ebe8dd; }
+.fs-history-chapter > .fs-history-days { padding: 16px 12px; }
 .fs-history-note { margin: 6px 0 16px; color: #727b73; font-size: 13px; }
 .fs-history-empty { padding: 22px 14px; border-radius: 16px; background: #eef1e5; color: #66716a; font-size: 14px; line-height: 1.8; }
 .fs-history-days { display: grid; gap: 22px; }

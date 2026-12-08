@@ -66,3 +66,38 @@ test('자동 셔터: 움직이거나 흐린 장면, 너무 잦은 전송, 정해
   assert.equal(capped.exhausted, true);
 });
 
+
+test('자동 셔터: 센서가 있으면 화면 변화 대신 휴대폰의 멈춤으로 찍는다', () => {
+  // 화면 속이 움직여도(사람, TV) 휴대폰이 멈췄으면 찍는다
+  const scene = createAutoShutter();
+  assert.ok(run(scene, Array.from({ length: 10 }, (_, i) => ({ t: i * 125, gray: checker(i * 3), sharp: 2000, still: true }))).includes('shoot'));
+  // 화면이 그대로여도 휴대폰이 움직이는 중이면 찍지 않는다
+  const hand = createAutoShutter();
+  assert.ok(!run(hand, Array.from({ length: 10 }, (_, i) => ({ t: i * 125, gray: checker(), sharp: 2000, still: false }))).includes('shoot'));
+});
+
+test('자동 셔터: 카메라가 막 켜진 동안은 찍지 않는다', () => {
+  const shutter = createAutoShutter({ stableMs: 450, warmupMs: 800 });
+  const results = run(shutter, Array.from({ length: 14 }, (_, i) => ({ t: i * 125, gray: checker(), sharp: 2000, still: true })));
+  const at = results.indexOf('shoot') * 125;
+  assert.ok(at >= 800 + 450, `shot at ${at}ms`);
+});
+
+test('자동 셔터: 센서로 멈춘 게 확실하면 어두워 흐린 장면도 조금 더 기다린 뒤 찍는다', () => {
+  const flat = new Float32Array(W * H).fill(30);
+  const frames = (still) => Array.from({ length: 24 }, (_, i) => ({ t: i * 125, gray: flat, sharp: 0, still }));
+  const dark = run(createAutoShutter({ stableMs: 450, lowLightMs: 1200 }), frames(true));
+  assert.ok(dark.indexOf('shoot') * 125 >= 450 + 1200);
+  // 센서가 없으면 흐린 장면은 그대로 막는다
+  assert.ok(!run(createAutoShutter({ stableMs: 450 }), frames(undefined)).includes('shoot'));
+});
+
+test('자동 셔터: 멈춘 정도를 0에서 1로 알려 준다', () => {
+  const shutter = createAutoShutter({ stableMs: 500 });
+  shutter.push({ t: 0, gray: checker(), sharp: 2000, still: true });
+  assert.equal(shutter.steadiness, 0);
+  shutter.push({ t: 250, gray: checker(), sharp: 2000, still: true });
+  assert.equal(shutter.steadiness, 0.5);
+  shutter.push({ t: 375, gray: checker(), sharp: 2000, still: false });
+  assert.equal(shutter.steadiness, 0);
+});
