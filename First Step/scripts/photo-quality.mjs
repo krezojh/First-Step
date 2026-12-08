@@ -3,8 +3,8 @@
 // 모델에게 "흐린가요?"를 묻지 않는다. 흐림은 모델에게 '모르겠음'이 아니라
 // '없음'으로 도착하기 때문이다. 초점은 픽셀에서 직접 재야 한다.
 //
-//   npm run photo:quality -- "C:\Users\LSM\Desktop\개화\검증\양치하기"
-//   npm run photo:quality -- "...\양치하기" --join "...\검증\_결과_brush.json"
+//   npm run photo:quality -- "./example-data/검증/양치하기"
+//   npm run photo:quality -- "./example-data/검증/양치하기" --join "./example-data/검증/_결과_brush.json"
 //
 // --join 에 판정 결과를 주면 사진마다 선명도·밝기와 판정을 나란히 찍고,
 // 통과한 사진과 반려된 사진의 선명도 분포를 갈라 보여 준다.
@@ -26,7 +26,7 @@ for (let i = 0; i < argv.length; i += 1) {
   else roots.push(argv[i]);
 }
 if (!roots.length) {
-  console.error('사진 폴더 경로를 주세요.  예:  npm run photo:quality -- "...\\검증\\양치하기"');
+  console.error('사진 폴더 경로를 주세요.  예:  npm run photo:quality -- "./example-data/검증/양치하기"');
   process.exit(1);
 }
 
