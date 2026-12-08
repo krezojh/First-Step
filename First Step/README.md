@@ -21,6 +21,8 @@ npm ci
 npm run dev
 ```
 
+실행과 빌드에 필요한 WebP 이미지는 `public/images/`에 포함되어 있습니다. 저장소를 받은 뒤 원본 PNG를 별도로 내려받을 필요는 없습니다.
+
 사진 인증에는 로그인과 현재 버전의 동의 이력이 필요합니다. AI 키에는 `VITE_` 접두사를 붙이지 마세요.
 
 ## 2. Android APK
@@ -88,7 +90,7 @@ npm run dev:stickers
 | `supabase/migrations/` | DB 변경 이력 |
 | `public/images/` | 앱용 WebP 이미지 |
 | `public/audio/` | 앱용 음원 |
-| `design-assets/originals/` | 원본 PNG 및 이전 시안 (웹 빌드 제외) |
+| `design-assets/originals/` | WebP 재생성을 위해 원본 PNG를 복원하는 로컬 폴더 |
 | `android-wrapper/` | Capacitor Android 빌드 환경 |
 
 ### 구현 참고사항
@@ -99,7 +101,7 @@ npm run dev:stickers
 - 정원 시간 수동 조절은 개발 빌드에만 표시합니다. 돌봄 알림은 오후 2시 30분, 밤 10시, 밤 11시 30분에 예약되며 기본값은 꺼짐입니다.
 - 배경음악과 효과음 설정은 기기에 각각 저장합니다. 버튼·물·공기·흙·햇빛·꽃 성장 효과음은 `public/audio/effects/`의 WAV 6종을 사용하며 효과음을 끄면 재생 중인 효과음도 멈춥니다. [음원 출처 및 파일 정보](public/audio/README.md)를 참고하세요.
 
-원본 이미지에서 손실 없는 WebP를 재생성하려면 `npm run assets:optimize`를 실행합니다. 원래 크기와 투명도를 유지합니다.
+원본 PNG는 프로젝트 관리자의 Google Drive `First Step_Images` 폴더에 `First-Step-original-design-png-56cf005.zip`으로 보관합니다. 디자인을 수정하거나 WebP를 다시 만들 때는 관리자에게 ZIP을 받아 저장소 루트에 압축을 풉니다. `First Step/design-assets/originals/`에 PNG가 들어 있는지 확인하고 `First Step/`에서 `npm run assets:optimize`를 실행하면 원래 크기와 투명도를 유지한 WebP를 생성합니다.
 
 ## 5. API 및 배포
 
