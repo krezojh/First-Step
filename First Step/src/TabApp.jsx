@@ -149,6 +149,8 @@ function Profile({ userId, displayName, days, stage, flowerName, flowerError, fl
         <label className="fs-setting-toggle"><span>배경음악</span><input type="checkbox" checked={soundscape.musicEnabled} onChange={e => soundscape.changeMusic(e.target.checked)} /></label>
         <p className="fs-detail-note">기본곡 The Tree of Life - Fantasy RPG · geoffharvey</p>
         <label className="fs-setting-toggle"><span>버튼과 자연 요소 효과음</span><input type="checkbox" checked={soundscape.effectsEnabled} onChange={e => soundscape.setEffectsEnabled(e.target.checked)} /></label>
+        {/* CC BY 4.0 음원이라 앱 안에 출처를 밝힌다 */}
+        <p className="fs-detail-note">명상 끝 새소리 "Bird Whistling, Single, Robin, A.wav" · InspectorJ (www.jshaw.co.uk), Freesound.org · CC BY 4.0</p>
       </section>
       <ReminderSettings />
       <section className="fs-setting-group" aria-labelledby="setting-accessibility">

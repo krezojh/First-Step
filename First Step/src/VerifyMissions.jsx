@@ -8,8 +8,7 @@ import { PHOTO_MISSIONS } from '../shared/photoMissions.js';
 import { resourceThemeStyle } from '../shared/resourceThemes.js';
 import { requestMotionPermission, useCamera, useCharging, useStillness } from './cameraStream.js';
 import { createAutoShutter, sharpness, toGray } from '../shared/streamDetect.js';
-import { STEP_TUNE, midiToHz } from '../shared/stepTune.js';
-import { playBell, playNote, wakeSound } from './gentleSound.js';
+import { playBird, playChime, playTick, prepareBird, wakeSound } from './gentleSound.js';
 
 // 인증 창 모음. 모든 미션이 같은 작은 창을 쓴다.
 // 설명은 미션마다 다르고(RESOURCE_MISSIONS의 guide), 인증 방식만 창의 내용을 바꾼다.
@@ -22,9 +21,9 @@ import { playBell, playNote, wakeSound } from './gentleSound.js';
 //   (서버는 uncertain을 따로 돌려준다. 어떤 미션이 자주 애매한지 보는 데 쓸 수 있다)
 
 const TITLE = { margin: 0, fontSize: 19, fontWeight: 600, color: '#24383c' };
-const GUIDE = { margin: 0, fontSize: 13.5, lineHeight: 1.7, color: '#56676a' };
-const NOTE = { margin: 0, fontSize: 11.5, lineHeight: 1.6, color: '#95a1a3' };
-const STATUS = { margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--resource-accent, #3c6f63)', minHeight: 20 };
+const GUIDE = { margin: 0, fontSize: 13.5, lineHeight: 1.7, color: '#56676a', wordBreak: 'keep-all' };
+const NOTE = { margin: 0, fontSize: 11.5, lineHeight: 1.6, color: '#95a1a3', wordBreak: 'keep-all' };
+const STATUS = { margin: 0, fontSize: 13, lineHeight: 1.6, color: 'var(--resource-accent, #3c6f63)', minHeight: 20, wordBreak: 'keep-all' };
 const BTN = {
   flex: 1, padding: '13px 14px', borderRadius: 14, border: '1.5px solid #dcd9cd',
   background: '#fff', fontSize: 14, fontWeight: 600, color: '#24383c',
@@ -41,7 +40,13 @@ const SHOT = { width: '100%', borderRadius: 16, display: 'block', maxHeight: 220
 const BIG = { margin: 0, fontSize: 42, fontWeight: 300, textAlign: 'center', color: 'var(--resource-accent, #3c6f63)' };
 // 미션 창의 원칙: 하는 동안 보이는 것(숫자, 그림, 상태)은 요소 색 상자 안에 모으고, 지금 누를 버튼은 요소 색으로 채운다.
 // 상자 밖에는 설명 한 줄까지만 둔다
-const IN_BOX = { margin: 0, fontSize: 14, fontWeight: 600, textAlign: 'center', color: 'var(--resource-accent, #3c6f63)' };
+const IN_BOX = { margin: 0, fontSize: 14, fontWeight: 600, textAlign: 'center', color: 'var(--resource-accent, #3c6f63)', whiteSpace: 'nowrap' };
+
+// 상자 안 안내는 문장마다 한 줄씩 끊는다. 화면 폭에 따라 문장 중간이 아무 데서나 꺾이지 않게 한다
+const sentences = (text) => String(text).split(/(?<=[.?!])\s+/).filter(Boolean);
+function Lines({ text }) {
+  return sentences(text).map((line) => <span key={line} style={{ display: 'block', wordBreak: 'keep-all' }}>{line}</span>);
+}
 
 function Shell({ kind, mission, children, onClose, track }) {
   const saveError = useContext(MissionSaveContext);
@@ -101,7 +106,7 @@ function Dots() {
     const timer = setInterval(() => setN((value) => (value % 3) + 1), 500);
     return () => clearInterval(timer);
   }, []);
-  return <span aria-hidden="true">{'.'.repeat(n)}<span style={{ visibility: 'hidden' }}>{'.'.repeat(3 - n)}</span></span>;
+  return <span aria-hidden="true" style={{ whiteSpace: 'nowrap' }}>{'.'.repeat(n)}<span style={{ visibility: 'hidden' }}>{'.'.repeat(3 - n)}</span></span>;
 }
 
 // 한 걸음 딛을 때 아주 짧게 떨린다. 진동이 없거나 꺼진 기기에서는 아무 일도 없다
@@ -414,7 +419,7 @@ export function BracketMission({ userId, kind, mission, onDone, onClose, autoSta
     <Shell kind={kind} mission={mission} onClose={onClose} track={track}>
       {startedAt && (
         <div style={{ ...FRAME, minHeight: 96, padding: 18, color: '#24383c', fontSize: 16, lineHeight: 1.6 }}>
-          <span role="status">{mission.during ?? '하는 중'}{!finished && <Dots />}</span>
+          <span role="status" style={{ whiteSpace: 'nowrap' }}>{mission.during ?? '하는 중'}{!finished && <Dots />}</span>
         </div>
       )}
       {startedAt
@@ -448,7 +453,7 @@ function PrepSteps({ kind, mission, onReady, onClose }) {
     <Shell kind={kind} mission={mission} onClose={onClose} track={{ total: steps.length + (manual ? 0 : 1), done: index }}>
       <style>{STEP_IN}</style>
       <div style={{ ...FRAME, minHeight: 96, padding: 18, color: '#24383c', fontSize: 16, lineHeight: 1.6 }}>
-        <span key={index} className="fs-step-text" role="status" aria-live="polite" style={{ animation: 'fs-step-in .35s ease' }}>{step.label}</span>
+        <span key={index} className="fs-step-text" role="status" aria-live="polite" style={{ animation: 'fs-step-in .35s ease' }}><Lines text={step.label} /></span>
       </div>
       <button type="button" style={PRIMARY} onClick={next}>{step.done}</button>
       {!manual && (
@@ -459,7 +464,7 @@ function PrepSteps({ kind, mission, onReady, onClose }) {
 }
 
 // ── 화면 켜 두기 ───────────────────────────────────────────────
-// 화면이 꺼지면 걸음도 못 세고 명상 종도 제때 못 울린다. 하는 동안만 화면을 켜 둔다(지원하는 기기만)
+// 화면이 꺼지면 걸음도 못 세고 명상 끝 소리도 제때 못 울린다. 하는 동안만 화면을 켜 둔다(지원하는 기기만)
 function useWakeLock(active) {
   const [awake, setAwake] = useState(false);
   useEffect(() => {
@@ -485,17 +490,17 @@ export function TimerMission({ kind, mission, onDone, onClose }) {
   const elapsed = useElapsed(total);
   const left = Math.max(0, total - elapsed.seconds);
   const done = elapsed.started && left === 0;
-  // 눈을 감고 있으니 화면 대신 소리로 같이 있는다. 시작은 조용히, 끝날 때 종이 한 번 울린다
+  // 눈을 감고 있으니 화면 대신 소리로 같이 있는다. 시작은 조용히, 끝날 때 새소리가 한 번 들린다
   useWakeLock(elapsed.started && !done);
-  // 종이 울리고 눈을 뜰 틈을 둔 뒤 저절로 닫힌다. 버튼을 한 번 더 누르게 하지 않는다
+  // 새소리가 들리고 눈을 뜰 틈을 둔 뒤 저절로 닫힌다. 버튼을 한 번 더 누르게 하지 않는다
   useEffect(() => {
     if (!done) return undefined;
-    playBell();
+    playBird();
     const timer = setTimeout(() => onDone(null), 2500);
     return () => clearTimeout(timer);
   }, [done]);
-  // 종은 끝을 알리는 일이라 효과음 설정과 따로 간다(소리 크기는 기기 음량을 따른다)
-  const begin = () => { wakeSound({ always: true }); elapsed.start(); };
+  // 새소리는 끝을 알리는 일이라 효과음 설정과 따로 간다(소리 크기는 기기 음량을 따른다). 시작할 때 미리 받아 둔다
+  const begin = () => { wakeSound(); prepareBird(); elapsed.start(); };
 
   return (
     <Shell kind={kind} mission={mission} onClose={onClose}>
@@ -899,13 +904,14 @@ export function StepMission({ kind, mission, onDone, onClose }) {
   const lastRef = useRef({ magnitude: 0, at: 0, rising: false });
   // 주머니에 넣으면 화면이 꺼져 걸음을 못 센다. 세는 동안 화면을 켜 둔다
   const awake = useWakeLock(state === 'counting' && count < goal);
-  // 한 걸음에 한 음. 걸음이 노래가 되고, 100걸음이면 한 곡이 끝난다. 멈추면 노래도 멈춘다
-  const sungRef = useRef(0);
+  // 주머니 속에서는 화면을 못 보니 소리로 알린다. 한 걸음마다 톡, 다 채우면 띵-동.
+  // 내가 속으로 센 걸음과 휴대폰이 센 걸음이 어긋나는지도 이 소리로 안다
+  const heardRef = useRef(0);
   useEffect(() => {
-    while (sungRef.current < Math.min(count, goal, STEP_TUNE.length)) {
-      playNote(midiToHz(STEP_TUNE[sungRef.current]));
-      sungRef.current += 1;
-    }
+    if (count <= heardRef.current) return;
+    const reached = count >= goal && heardRef.current < goal;
+    heardRef.current = count;
+    if (reached) playChime(); else if (count < goal) playTick();
   }, [count]);
 
   useEffect(() => {

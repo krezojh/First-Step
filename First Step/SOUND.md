@@ -8,6 +8,8 @@
 - 기본곡 파일을 불러오거나 디코딩할 수 없으면 Cleyton Kauffman의 **Forest Whisper Theme** (CC0)를 재생한다.
 - 새 음원은 앱의 구성 요소로만 사용하며 독립적인 음원 배포를 하지 않는다. 라이선스: https://pixabay.com/service/license-summary/
 - 버튼·물·공기·흙·햇빛·성장 효과음은 `public/audio/effects/`의 WAV 파일을 재생한다.
+- 1분 명상이 끝날 때 InspectorJ의 **Bird Whistling, Single, Robin, A.wav** (Freesound.org, CC BY 4.0)를 다듬어 `effects/07-bird.wav`로 재생한다. 출처는 앱의 '나 → 소리 설정'에 표시한다. 자세한 변경 내역은 `public/audio/README.md`.
+- 100보 걷기는 걸음마다 짧은 '톡'(효과음 설정을 따름)을, 다 채우면 '띵-동'을 기기에서 합성해 낸다(`src/gentleSound.js`).
 
 ## 설치 및 실행
 

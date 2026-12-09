@@ -47,7 +47,10 @@ test('big missions open on one preparation step at a time and can be skipped', a
       assert.ok(mission?.prep?.length, `${id} has preparation steps`);
       const html = renderToStaticMarkup(React.createElement(MissionVerify, { userId: 'alice', kind, mission, onClose() {}, onDone() {} }));
       // 첫 단계 하나만 보이고, 뒤 단계는 아직 보이지 않는다
-      assert.ok(html.includes(mission.prep[0].label)); assert.ok(!html.includes(mission.prep[1].label));
+      // 상자 안 안내는 문장마다 한 줄씩 끊어 그리므로 문장 단위로 확인한다
+      const sentences = (text) => text.split(/(?<=[.?!])\s+/);
+      assert.ok(sentences(mission.prep[0].label).every((line) => html.includes(line)));
+      assert.ok(!sentences(mission.prep[1].label).some((line) => html.includes(line)));
       assert.ok(html.includes(mission.prep[0].done));
       // 위에 o─o─o 길이 보인다. 하기 · 찍기 칸까지 더해 그린다(단계 자체가 미션이면 더하지 않는다)
       const total = mission.prep.length + (mission.verify === 'manual' ? 0 : 1);

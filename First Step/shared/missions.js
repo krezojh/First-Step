@@ -3,7 +3,8 @@ import { RESOURCE_THEMES } from './resourceThemes.js';
 // stream: 카메라 인증 방식. 없으면 자동 셔터(비추면 찍힘). 'off'는 카메라 없이 사진을 올린다. 'charge'는 충전 상태를 본다
 // prep: 시작이 어려운 큰 미션만 쓴다. 하는 법이 아니라 하러 가기까지를 나눈 준비 단계다.
 //       { label: 화면에 보일 한 단계, done: 눌렀을 때의 버튼 말 }. 한 번에 하나씩 보이고 언제든 건너뛸 수 있다.
-//       버튼은 손이 마른 순간에만 누르게 나눈다. 시종 미션은 마지막 단계를 누르면 바로 시작된다.
+//       버튼은 손이 마른 순간에만 누르게 나눈다. 물을 틀거나 옷을 벗는 것처럼 휴대폰을 내려놓은 뒤의 일은
+//       단계로 두지 않는다(누를 수 없고, 앱이 말할 일도 아니다). 시종 미션은 마지막 단계를 누르면 바로 시작된다.
 //       verify가 'manual'이면 단계를 끝까지 누르는 것이 곧 완료다(사진을 받지 않는다)
 // during: 시종 미션이 진행 중일 때 보일 말
 // guide: 처음 안내는 할 일 한 문장에 짧은 덧말 하나까지만. 자세한 조건(이중창, 3분의 1 등)은
@@ -27,6 +28,7 @@ export const RESOURCE_MISSIONS = {
         prep: [
           { label: '빨랫감을 한곳에 모아 주세요.', done: '모았어요' },
           { label: '세탁기나 대야에 넣어 주세요.', done: '넣었어요' },
+          { label: '세제를 넣고 시작해 주세요.', done: '시작했어요' },
         ],
         guide: '돌아가는 세탁기나 널어 둔 빨래를 찍어 주세요. 손빨래도 괜찮아요.' },
       { id: 'wipe', label: '물티슈로 방 닦기', tier: 2, strand: '생활', verify: 'photo',
@@ -35,20 +37,19 @@ export const RESOURCE_MISSIONS = {
         prep: [
           { label: '그릇을 싱크대로 옮겨 주세요.', done: '옮겼어요' },
           { label: '물을 받아 잠깐 담가 두세요.', done: '담갔어요' },
-          { label: '하나만 먼저 씻어 보세요.', done: '씻었어요' },
         ],
         guide: '그릇 하나만 씻어도 괜찮아요. 다 씻으면 엎어 둔 그릇을 찍어 주세요.' },
       { id: 'shower', label: '샤워하기', tier: 3, strand: '씻기', verify: 'bracket',
         prep: [
-          { label: '갈아입을 옷을 꺼내 두세요.', done: '꺼냈어요' },
-          { label: '욕실 불을 켜고 물을 틀어 주세요.', done: '틀었어요' },
+          { label: '갈아입을 옷과 수건을 꺼내 두세요.', done: '꺼냈어요' },
+          { label: '욕실 불을 켜 주세요.', done: '켰어요' },
         ],
         during: '씻는 중',
         guide: '씻고 돌아와 주세요.' },
       { id: 'hair', label: '머리 감기', tier: 3, strand: '씻기', verify: 'bracket',
         prep: [
           { label: '수건을 꺼내 두세요.', done: '꺼냈어요' },
-          { label: '물을 틀어 주세요.', done: '틀었어요' },
+          { label: '욕실 불을 켜 주세요.', done: '켰어요' },
         ],
         during: '감는 중',
         guide: '머리를 감고 돌아와 주세요.' },
@@ -100,7 +101,7 @@ export const RESOURCE_MISSIONS = {
       { id: 'ceiling', label: '천장 보기', tier: 1, strand: '쉼', verify: 'photo',
         guide: '누운 자리에서 보이는 천장이나 벽을 그대로 찍어 주세요.' },
       { id: 'meditate', label: '1분 명상', tier: 2, strand: '숨', verify: 'timer', seconds: 60,
-        guide: '1분 동안 눈을 감고 가만히 있어 볼까요? 1분이 지나면 종소리가 울려요.' },
+        guide: '1분 동안 눈을 감고 가만히 있어 볼까요? 1분이 지나면 새소리가 들려요.' },
       { id: 'reading', label: '웹툰·만화·책 보기', tier: 2, strand: '즐기기', verify: 'photoOrCapture',
         guide: '책 사진이나 웹툰 화면을 한 장 담아 주세요. 내용이 보이지 않아도 돼요.' },
       { id: 'sound', label: '소리 기록', tier: 2, strand: '소리', verify: 'record',

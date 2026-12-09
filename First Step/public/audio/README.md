@@ -29,6 +29,16 @@ service or Web Audio synthesis is needed for effects.
 Vite copies all six files to `dist/audio/effects/`. URLs respect the deployment
 base path. Run `npm run test:soundscape` to check decoding, playback and settings.
 
+## Meditation end birdsong
+
+- File: `effects/07-bird.wav`, played once when the 1-minute meditation ends.
+- Source: "Bird Whistling, Single, Robin, A.wav" by InspectorJ (www.jshaw.co.uk) of Freesound.org — https://freesound.org/s/416529/
+- License: Creative Commons Attribution 4.0 — https://creativecommons.org/licenses/by/4.0/
+- Changes: trimmed to the single call (0.85–4.40 s of the original), 50 ms fade-in and 450 ms fade-out added, converted from 24-bit to 16-bit PCM WAV, stereo, 44,100 Hz. Duration 3.55 s.
+- SHA-256: `d2798a17ce9484cfb89864b210461d4309645a1fabfa4d69d6843858dd65e086`
+- Attribution is shown in the app under 나 → 환경 설정 → 소리.
+- `src/gentleSound.js` decodes it with Web Audio when the meditation starts and falls back to a two-tone chime if it cannot load.
+
 ## Background music
 
 ### Preferred track
