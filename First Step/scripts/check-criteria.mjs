@@ -3,9 +3,9 @@
 // 재는 것은 모델의 시력이 아니라 photoMissions.js에 쓴 criteria 문장이다.
 // 앱과 같은 judgePhoto를 그대로 부르고, 사진도 앱과 같이 1280px JPEG으로 줄여 보낸다.
 //
-//   npm run check:criteria -- "C:\Users\LSM\Desktop\개화\검증"
-//   npm run check:criteria -- "...\검증" --repeat 3
-//   npm run check:criteria -- "...\검증\창밖보기" --as openwindow   (교차 검사)
+//   npm run check:criteria -- "./example-data/검증"
+//   npm run check:criteria -- "./example-data/검증" --repeat 3
+//   npm run check:criteria -- "./example-data/검증/창밖보기" --as openwindow   (교차 검사)
 //
 // 사진은 미션 이름의 폴더에 넣으면 된다. 폴더 이름은 미션 이름(양치하기)이나 id(brush) 둘 다 된다.
 // 폴더나 파일 이름에 '아님'이나 'no'가 들어가면 통과하면 안 되는 사진으로 센다.
@@ -58,7 +58,7 @@ const repeat = Math.max(1, Number(flags.repeat ?? 1));
 const forceMission = flags.as ?? null;
 
 if (!root) {
-  console.error('사진 폴더 경로를 주세요.  예:  npm run check:criteria -- "C:\\Users\\LSM\\Desktop\\개화\\검증"');
+  console.error('사진 폴더 경로를 주세요.  예:  npm run check:criteria -- "./example-data/검증"');
   process.exit(1);
 }
 if (forceMission && !Object.hasOwn(PHOTO_MISSIONS, forceMission)) {

@@ -5,6 +5,7 @@ dist/
 test-results/
 .vite/
 *.local
+/design-assets/originals/
 
 # Generated native wrapper and copied Vite build
 android-wrapper/android/
